@@ -9,21 +9,21 @@ import { createMeetingWorkUI } from './meeting-work-ui.mjs?v=20261109-common-pre
 import { createMeetingTaskListUI } from './meeting-task-list-ui.mjs?v=20261109-common-preparation';
 import { createResourcesUI } from './resources-ui.mjs?v=20261109-common-preparation';
 import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261116-session-history';
-import { renderTaskBand } from './task-band-ui.mjs?v=20261113-followup';
+import { renderTaskBand } from './task-band-ui.mjs?v=20261128-rf44';
 import { validateCatalog, validateDocument, summarize, isValidDate, GithubStore, saveErrorFeedback } from './core.mjs?v=20261109-common-preparation';
 import { createSuggestionsUI } from './suggestions-ui.mjs?v=20261109-common-preparation';
 import { createGeneralNotesUI } from './general-notes-ui.mjs?v=20261109-common-preparation';
 import { orderedUnits, unitLabel, madridToday, presentationPeriods, compactSessionHeaders, globalSessionExpansion, calendarCurrentUnits } from './unit-tools.mjs?v=20261109-common-preparation';
 import { sessionRowResources } from './session-resource-defaults.mjs?v=20261109-common-preparation';
-import { createRowResourcesUI } from './row-resources-ui.mjs?v=20261111-followup';
+import { createRowResourcesUI } from './row-resources-ui.mjs?v=20261128-rf44';
 import { eventTypes, setSessionEventType, activityEventType, activityEventTypes, taskProgress, sessionTaskTargets, moduleTimeline, unitExamReminders, setExamAnnouncement } from './teaching.mjs?v=20261109-common-preparation';
 import { libraryIntegrity } from './model-v3.mjs?v=20261109-common-preparation';
-import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261125-rf43-rf6';
-import { createModuleViews } from './module-views-ui.mjs?v=20261125-rf43-rf6';
+import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261128-rf44';
+import { createModuleViews } from './module-views-ui.mjs?v=20261128-rf44';
 import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261109-common-preparation';
 import { hasTaskPlan, visibleSessionTasks, taskHeading } from './task-plan.mjs?v=20261109-common-preparation';
 import { createTaskPresentationUI } from './task-presentation-ui.mjs?v=20261109-common-preparation';
-import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261111-followup';
+import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261128-rf44';
 import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261109-common-preparation';
 import { createModuleProfileUI } from './module-profile-ui.mjs?v=20261111-followup';
 import { renderUnitInformation, sessionInformationLines } from './unit-information.mjs?v=20261109-common-preparation';
@@ -1827,6 +1827,7 @@ const weeklyUI = createWeeklyScheduleUI({
 });
 const moduleViews = createModuleViews({
   makeTaskNotesActions,
+  makeTaskLinkActions: task => rowResourcesUI.taskActions(task, (row, type) => registryUI.openLink(row, type)),
   makeFollowupMarker(record, unit) {
     return record ? studentFollowupUI.unitMarker(unitLabel(unit), followupAlerts(record.document)) : null;
   },

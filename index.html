@@ -11,10 +11,10 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261125-rf43-rf6">
+  <link rel="stylesheet" href="./styles.css?v=20261128-rf44">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261102-ppt-guided-icons">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
-  <script type="module" src="./app.mjs?v=20261125-rf43-rf6"></script>
+  <script type="module" src="./app.mjs?v=20261128-rf44"></script>
 </head>
 <body>
   <header class="app-header">
@@ -243,9 +243,15 @@
     <form id="registry-form" class="suggestions-form">
       <header class="suggestions-header"><h2 id="registry-title"></h2></header>
       <div id="registry-followup"></div>
-      <div class="suggestions-content"><p class="field-help">Guardar tarea conserva solo este seguimiento. No guarda las notas pendientes ni cambia la unidad abierta.</p>
+      <div class="suggestions-content"><p class="field-help">Guardar tarea aplica el seguimiento y los enlaces de esta ficha. Las notas pendientes de Unidad se conservan.</p>
         <div class="task-date-inputs"><label>Presentada<input id="registry-presentedOn" type="date"></label><label>Entrega<input id="registry-dueOn" type="date"></label><label>Corregir<input id="registry-correctBy" type="date"></label></div>
         <div class="task-editor-checks"><label><input id="registry-presented" type="checkbox">Presentada</label><label><input id="registry-corrected" type="checkbox">Corregida</label></div>
+        <div id="registry-links" hidden>
+          <label for="registry-link-assignment">Enlace al enunciado</label>
+          <input id="registry-link-assignment" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
+          <label for="registry-link-moodle">Enlace de Aula Virtual</label>
+          <input id="registry-link-moodle" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
+        </div>
         <p id="registry-message" class="message" role="status" hidden></p><div class="suggestions-recovery"><button id="registry-reload" type="button" class="button">Revisar GitHub</button><button id="registry-download" type="button" class="button">Descargar borrador</button></div>
       </div>
       <footer class="suggestions-footer"><button id="registry-close" type="button" class="button">Cerrar</button><button id="registry-save" type="submit" class="button button-primary">Guardar tarea</button></footer>

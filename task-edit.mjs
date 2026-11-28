@@ -1,5 +1,6 @@
 import { taskDetails, taskTarget } from './module-views.mjs?v=20261109-common-preparation';
 import { UnknownSaveError } from './core.mjs?v=20261109-common-preparation';
+import { taskLinkResource, taskLinkTypes, validateTaskLinkUrl } from './task-links.mjs?v=20261128-rf44';
 
 /** A task transaction owns its source/version; it never saves the Unit draft. */
 export class TaskEditError extends Error {
@@ -41,24 +42,90 @@ function patchDetails(target, patch) {
   }
 }
 
-export function taskEditSnapshot(loaded, row, values) {
+function resourceShared(document, target, id) {
+  const owners = [document.unit, ...(document.tasks ?? []),
+    ...(document.sessions ?? []).flatMap(session => [session, ...(session.activities ?? [])])];
+  return owners.some(owner => owner !== target && owner?.resourceRefs?.includes(id));
+}
+
+function updateTaskReference(target, previousId, nextId) {
+  const refs = target.resourceRefs ?? [];
+  const updated = previousId ? refs.map(id => id === previousId ? nextId : id) : [...refs, nextId];
+  target.resourceRefs = [...new Set(updated.filter(Boolean))];
+}
+
+function addLinkResource(document, target, resource, previousId, next) {
+  const old = document.resources?.find(item => item.id === resource.id);
+  if (old) old.location = { ...old.location, url: next };
+  else (document.resources ??= []).push(structuredClone(resource));
+  updateTaskReference(target, previousId, resource.id);
+}
+
+function patchLinks(document, target, values, unitDraft, local) {
+  if (!values) return;
+  for (const type of taskLinkTypes) {
+    if (!Object.hasOwn(values, type)) continue;
+    const previous = taskLinkResource(document, target, type);
+    const id = previous?.id;
+    const before = previous?.location.url.trim() ?? '';
+    const input = values[type];
+    if (!validateTaskLinkUrl(input, previous)) fail('TASK_LINK_INVALID', 'Introduce un enlace HTTPS válido, sin datos de inicio de sesión. Los enlaces de OneDrive requieren confirmación desde Recursos.');
+    const next = input.trim();
+    if (next === before) continue;
+    if ((document.resources !== undefined && !Array.isArray(document.resources))
+      || (unitDraft?.resources !== undefined && !Array.isArray(unitDraft.resources))
+      || (target.resourceRefs !== undefined && !Array.isArray(target.resourceRefs))
+      || (local?.resourceRefs !== undefined && !Array.isArray(local.resourceRefs))) {
+      fail('TASK_LINK_INVALID', 'Revisa los recursos vinculados a esta tarea antes de editar el enlace.');
+    }
+
+    const localLink = local ? taskLinkResource(unitDraft, local, type) : null;
+    const localUrl = localLink?.location.url.trim() ?? '';
+    if (local && (localLink?.id !== id || (localUrl !== before && localUrl !== next))) {
+      fail('TASK_LOCAL_CONFLICT', 'Hay dos cambios distintos en un enlace de esta tarea. Revisa ambos borradores antes de guardar.');
+    }
+    if (!next) {
+      updateTaskReference(target, id, null);
+      if (local) updateTaskReference(local, id, null);
+      continue;
+    }
+
+    const shared = id && (resourceShared(document, target, id) || (local && resourceShared(unitDraft, local, id)));
+    const audience = previous?.audience ?? (type === 'assignment' ? 'both' : 'teacher');
+    const reusable = !previous && (document.resources ?? []).find(resource => resource.type === type
+      && resource.audience === audience && resource.location?.kind === 'https' && resource.location.url === next
+      && (!local || equal(unitDraft.resources?.find(item => item.id === resource.id), resource)));
+    const resource = reusable || {
+      ...previous,
+      id: id && !shared ? id : crypto.randomUUID(),
+      title: previous?.title ?? (type === 'assignment' ? 'Enunciado' : 'Aula Virtual'),
+      type, audience,
+      location: { ...previous?.location, kind: 'https', url: next }
+    };
+    addLinkResource(document, target, resource, id, next);
+    if (local) addLinkResource(unitDraft, local, resource, id, next);
+  }
+}
+
+export function taskEditSnapshot(loaded, row, values, { unitDraft, local } = {}) {
   const target = taskEditTarget(loaded.document, row);
   if (!target) fail('TASK_MISSING', 'La tarea ya no está en su documento de origen.');
   const before = taskDetails(target);
-  const patch = Object.fromEntries(Object.keys(before).filter(field => values[field] !== before[field]).map(field => [field, values[field]]));
+  const patch = Object.fromEntries(Object.keys(before).filter(field => Object.hasOwn(values, field) && values[field] !== before[field]).map(field => [field, values[field]]));
   const document = structuredClone(loaded.document);
-  patchDetails(taskEditTarget(document, row), patch);
+  const changedTarget = taskEditTarget(document, row);
+  patchDetails(changedTarget, patch);
+  patchLinks(document, changedTarget, values.links, unitDraft, local);
   return { document, patch, before };
 }
 
 export function prepareTaskSave(loaded, row, values, active) {
   assertTaskRead(loaded, row, active);
-  const { document, patch, before } = taskEditSnapshot(loaded, row, values);
-  let unitDraft = null;
-  if (active?.path === row.entry.path) {
-    unitDraft = structuredClone(active.draft);
-    const local = taskEditTarget(unitDraft, row);
-    if (!local) fail('TASK_LOCAL_CONFLICT', 'El borrador de Unidad ha cambiado esta tarea. Revisa allí sus cambios antes de guardar desde Tareas. Ambos borradores se conservan.');
+  const unitDraft = active?.path === row.entry.path ? structuredClone(active.draft) : null;
+  const local = unitDraft ? taskEditTarget(unitDraft, row) : null;
+  if (unitDraft && !local) fail('TASK_LOCAL_CONFLICT', 'El borrador de Unidad ha cambiado esta tarea. Revisa allí sus cambios antes de guardar desde Tareas. Ambos borradores se conservan.');
+  const { document, patch, before } = taskEditSnapshot(loaded, row, values, { unitDraft, local });
+  if (local) {
     const localDetails = taskDetails(local);
     for (const [field, value] of Object.entries(patch)) {
       if (localDetails[field] !== before[field] && localDetails[field] !== value) {

@@ -1380,7 +1380,11 @@ dialog :is(.suggestions-header,.editor-header) > :first-child { min-width:0; ove
 /* Compact resource links: only the available types, never full paths in a row. */
 .row-resources { position:relative; flex-wrap:nowrap; gap:3px; min-height:28px; }
 .row-resources.is-empty { min-height:0; }
-.row-resources .resource-icon { position:relative; flex:0 0 28px; display:inline-flex; align-items:center; justify-content:center; width:28px; min-width:28px; height:28px; padding:4px; border:1px solid #c4d2c5; border-radius:5px; color:var(--ink); background:var(--white); text-decoration:none; cursor:pointer; }
+.row-resources .resource-icon,.task-link-actions .resource-icon { position:relative; flex:0 0 28px; display:inline-flex; align-items:center; justify-content:center; width:28px; min-width:28px; height:28px; padding:4px; border:1px solid #c4d2c5; border-radius:5px; color:var(--ink); background:var(--white); text-decoration:none; cursor:pointer; }
+.task-link-actions { display:inline-flex; flex:none; gap:4px; }
+.task-link-actions .resource-icon { color:#1d5274; }
+.task-link-actions .task-link-missing { color:#525c62; background:#edf0f1; border-color:#afb9bd; }
+.task-link-plus { position:absolute; right:1px; bottom:1px; min-width:11px; font-size:12px; font-weight:750; line-height:11px; text-align:center; background:inherit; }
 .resource-icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .resource-icon:hover { background:#e1e9dc; }
 .resource-icon:focus-visible,.resource-choice:focus-visible,.resource-picker-close:focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
@@ -1402,6 +1406,7 @@ dialog :is(.suggestions-header,.editor-header) > :first-child { min-width:0; ove
 @media (max-width:680px) {
   .row-resources { gap:5px; min-height:44px; }
   .row-resources .resource-icon { flex-basis:44px; width:44px; min-width:44px; height:44px; padding:10px; }
+  .task-link-actions .resource-icon { flex-basis:36px; width:36px; min-width:36px; height:36px; }
   .resource-icon svg { width:21px; height:21px; }
   .resource-count { top:1px; right:1px; min-width:14px; height:14px; font-size:10px; line-height:14px; }
   .resource-picker-close { flex-basis:44px; width:44px; height:44px; }

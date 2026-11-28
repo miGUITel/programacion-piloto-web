@@ -1,4 +1,4 @@
-import { taskBand } from './task-band.mjs?v=20261109-common-preparation';
+import { taskBand } from './task-band.mjs?v=20261128-rf44';
 import { safeResourceUrl, validGithubLocation } from './resources.mjs?v=20261109-common-preparation';
 
 export function renderTaskBand(section, list, document, { resourceUI, isBusy, onManage, makeExamAction, examPending = () => 0 }) {

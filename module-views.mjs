@@ -4,6 +4,7 @@ import { hasTaskPlan, visiblePlanTasks } from './task-plan.mjs?v=20261109-common
 import { moduleWeekdays } from './common-course.mjs?v=20261109-common-preparation';
 import { shiftCalendarCells, groupShiftGaps } from './planning-shifts.mjs?v=20261109-common-preparation';
 import { excludedSession } from './replanning.mjs?v=20261109-common-preparation';
+import { taskLinkResource, taskLinkTypes } from './task-links.mjs?v=20261128-rf44';
 
 export const taskDateFields = ['presentedOn', 'dueOn', 'correctBy'];
 
@@ -89,13 +90,15 @@ export function weekdayOverview(module, records, common, month = '', { complete 
 export function moduleTasks(records, moduleCode, today) {
   const tasks = [];
   for (const { entry, document, registry } of records) {
+    const linkResources = target => target.type === 'exam' ? undefined
+      : Object.fromEntries(taskLinkTypes.map(type => [type, taskLinkResource(document, target, type)]));
     if (registry) {
       if ((moduleCode && entry.moduleCode !== moduleCode) || document.moduleCode !== entry.moduleCode) continue;
       for (const target of document.tasks) {
         const details = taskDetails(target);
         if (document.schemaVersion === 2 && target.approved !== true && !target.taskPresented && !target.task?.corrected) continue;
         tasks.push({ key: JSON.stringify([entry.moduleCode, 'task', target.id]), registryTaskId: target.id, type: target.type, code: target.code,
-          entry: { ...entry, unitCode: target.unitCode }, title: target.title, teachingNotes: target.teachingNotes, date: details.presentedOn || '', number: null,
+          entry: { ...entry, unitCode: target.unitCode }, title: target.title, teachingNotes: target.teachingNotes, linkResources: linkResources(target), date: details.presentedOn || '', number: null,
           ...details, status: taskState(details, today), missingDates: details.presented && (!details.dueOn || !details.correctBy) });
       }
       continue;
@@ -110,7 +113,7 @@ export function moduleTasks(records, moduleCode, today) {
         const plannedExamDate = target.type === 'exam' && !excludedSession(session) ? session?.date : undefined;
         tasks.push({ key: JSON.stringify([entry.moduleCode, 'task', target.id]), officialTaskId: target.id, code: target.code, type: target.type || 'task',
           entry, unitTitle: document.unit.title, sessionId: session?.id, sessionIndex, activityId: session?.activities[activityIndex]?.id, activityIndex,
-          unassigned: !session, title: target.title, teachingNotes: target.teachingNotes, date: session?.date || '', number: session?.number ?? null, state: session?.state, ...details,
+          unassigned: !session, title: target.title, teachingNotes: target.teachingNotes, linkResources: linkResources(target), date: session?.date || '', number: session?.number ?? null, state: session?.state, ...details,
           plannedExamDate, status: taskState(details, today), missingDates: details.presented && (!details.dueOn || !details.correctBy) });
       }
       continue;
@@ -127,7 +130,7 @@ export function moduleTasks(records, moduleCode, today) {
           activityId: activity.id, activityIndex: index, sessionOnly: !!sessionOnly,
           type: 'task',
           title: target.task?.title || activity.title || 'Tarea sin título', code: target.task?.code || '', publishedOn: target.task?.publishedOn || '', date: session.date, number: session.number,
-          state: session.state, teachingNotes: target.teachingNotes, ...details, status: taskState(details, today),
+          state: session.state, teachingNotes: target.teachingNotes, linkResources: linkResources(target), ...details, status: taskState(details, today),
           missingDates: details.presented && (!details.dueOn || !details.correctBy) });
       });
     });

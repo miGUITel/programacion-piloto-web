@@ -1,5 +1,6 @@
 import { visiblePlanTasks } from './task-plan.mjs?v=20261109-common-preparation';
 import { safeResourceUrl, validGithubLocation } from './resources.mjs?v=20261109-common-preparation';
+import { taskLinkResource } from './task-links.mjs?v=20261128-rf44';
 
 const preferredTypes = ['assignment', 'guide'];
 const fallbackTypes = new Set(['presentation', 'web', 'tool', 'notes', 'example', 'moodle', 'other']);
@@ -52,6 +53,8 @@ export function taskBand(document) {
     const links = linked(task);
     const preferred = preferredTypes.flatMap(type => links.resources.filter(resource => resource.type === type));
     const selected = preferred.length ? preferred : links.resources.filter(resource => fallbackTypes.has(resource.type) && resource.audience !== 'teacher');
+    const moodle = taskLinkResource(document, task, 'moodle');
+    if (moodle && !selected.some(resource => resource.id === moodle.id)) selected.push(moodle);
     return { id: task.id, code: task.code, label: taskBandLabel(task.code), title: task.title, prepared: task.preparation === 'ready', known: true,
       resources: structuredClone(selected), unresolved: links.unresolved };
   });

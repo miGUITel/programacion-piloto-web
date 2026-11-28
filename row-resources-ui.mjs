@@ -1,7 +1,9 @@
 import { safeResourceUrl, validGithubLocation, resourceTypes, effectiveResourceDestination, effectiveResourceDestinations, modulePublishedWebRoot, modulePublishedRepository } from './resources.mjs?v=20261109-common-preparation';
+import { taskLinkLabel, taskLinkTypes } from './task-links.mjs?v=20261128-rf44';
 
 const groups = [
   { id:'assignment', label:'Tarea o enunciado', paths:['M9 5H6v16h12V5h-3','M9 3h6v4H9z','M9 11h6M9 15h6'] },
+  { id:'moodle', label:'Aula Virtual', paths:['M2 9l10-5 10 5-10 5z','M6 11v5c3 3 9 3 12 0v-5','M22 9v7'] },
   { id:'presentation', label:'Presentación', paths:['M3 4h18M5 4v12h14V4','M12 16v5M8 21l4-3 4 3','M8 12l3-4 3 3 2-3'] },
   { id:'notes', label:'Apuntes o web del módulo', paths:['M12 5C9 3 5 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-6-1-9 1z','M12 5v15'] },
   { id:'guided-example', label:'Ejemplo guiado', paths:['M9 3h6M10 3v7L4 20h16l-6-10V3','M7 15h10'] },
@@ -203,7 +205,10 @@ export function createRowResourcesUI({isBusy,canOpen,openPrivate,getModuleResour
         for(const resource of resources) {
           const li=node('li');
           // Local paths remain visible until the teacher supplies a published URL.
-          li.append(control(resource,moduleCode,`${resourceTypes[resource.type]??'Recurso'} · ${resource.title}`,item));
+          const label = resource.type === 'moodle' && resource.location?.kind === 'https'
+            ? taskLinkLabel('moodle', resource.location.url)
+            : `${resourceTypes[resource.type]??'Recurso'} · ${resource.title}`;
+          li.append(control(resource,moduleCode,label,item));
           list.append(li);
         }
         body.append(list);
@@ -217,5 +222,30 @@ export function createRowResourcesUI({isBusy,canOpen,openPrivate,getModuleResour
     }
     return item;
   }
-  return {render,access,link:control,clear(){generation++;closePicker();publicReads.clear();}};
+  function taskActions(task, openLinkEditor) {
+    const actions = node('div', 'task-link-actions');
+    for (const type of taskLinkTypes) {
+      const resource = task.linkResources?.[type];
+      const label = resource ? taskLinkLabel(type, resource.location.url)
+        : type === 'assignment' ? 'Añadir enlace al enunciado' : 'Añadir enlace de Aula Virtual';
+      const item = resource ? control(resource, task.entry.moduleCode, '') : node('button');
+      item.className = resource ? 'resource-icon task-link-icon' : 'resource-icon task-link-icon task-link-missing';
+      item.title = label;
+      item.setAttribute('aria-label', label);
+      item.dataset.taskAction = `link-${type}`;
+      item.append(icon(type));
+      if (!resource) {
+        const plus = node('span', 'task-link-plus', '+');
+        plus.setAttribute('aria-hidden', 'true');
+        item.append(plus);
+        item.type = 'button';
+        item.setAttribute('aria-haspopup', 'dialog');
+        item.setAttribute('aria-controls', 'registry-dialog');
+        item.addEventListener('click', () => { if (allowed()) openLinkEditor(task, type); });
+      }
+      actions.append(item);
+    }
+    return actions;
+  }
+  return {render,access,taskActions,link:control,clear(){generation++;closePicker();publicReads.clear();}};
 }

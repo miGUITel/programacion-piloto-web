@@ -1,6 +1,6 @@
 import { sessionDisplayLabel, sessionPlanningLabel } from './replanning.mjs?v=20261109-common-preparation';
 import { unitLabel } from './unit-tools.mjs?v=20261109-common-preparation';
-import { weekdayOverview, moduleTasks, filterTasks } from './module-views.mjs?v=20261125-rf43-rf6';
+import { weekdayOverview, moduleTasks, filterTasks } from './module-views.mjs?v=20261128-rf44';
 import { dayLetters, dayNames, commonCoursePath } from './common-course.mjs?v=20261109-common-preparation';
 import { renderCommonCourse } from './common-course-ui.mjs?v=20261109-common-preparation';
 import { eventTypes } from './teaching.mjs?v=20261109-common-preparation';
@@ -33,7 +33,7 @@ function monthName(month) {
   return new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-15T12:00:00Z'));
 }
 
-export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPresented, onRetry, onPreparation, planStatus, onShift, makeTaskNotesActions = () => null, makeFollowupMarker = () => null }) {
+export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPresented, onRetry, onPreparation, planStatus, onShift, makeTaskNotesActions = () => null, makeTaskLinkActions = () => null, makeFollowupMarker = () => null }) {
   let filterModule = '';
   let section = 'sessions', common = null, commonError = '', commonLoading = false, commonAttempted = false;
   let commonConnection = null, commonKey = '', generation = 0;
@@ -252,6 +252,10 @@ export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPre
       const name = el('strong', '', task.title); name.title = task.title;
       title.append(source, name, el('span', 'visually-hidden', taskStates[task.status]));
       if (isExam) title.append(plannedExamDateLabel(task.plannedExamDate));
+      else {
+        const taskLinks = makeTaskLinkActions(task);
+        if (taskLinks) title.append(taskLinks);
+      }
       if (task.unassigned) { const missing = el('span', 'task-missing-dates', '◷'); missing.title = 'Sin sesión de presentación asignada'; missing.setAttribute('aria-label', missing.title); title.append(missing); }
       if (task.missingDates) { const missing = el('span', 'task-missing-dates', '!'); missing.title = 'Tarea presentada con fechas pendientes de completar'; missing.setAttribute('aria-label', missing.title); title.append(missing); }
       row.append(title);
