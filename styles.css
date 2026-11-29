@@ -413,9 +413,13 @@ textarea{resize:vertical;line-height:1.6}
 .workspace-message{margin:9px 0}
 .column-guide{display:grid;grid-template-columns:var(--row-columns);gap:var(--row-gap);padding:7px 12px;color:#708074;font-size:10px;font-weight:650;border:1px solid #d1dcd0;border-bottom:0;border-radius:5px 5px 0 0;background:#eaf0e7}
 .workspace .sessions{gap:0}
-.workspace .session{--session-tint:#eef5f7;--session-accent:#6693a3;border:1px solid #c6d3cd;border-top:2px solid #789087;border-radius:0;box-shadow:none;background:var(--white);overflow:hidden}
-.workspace .session:nth-child(3n+2){--session-tint:#f6f1e6;--session-accent:#b59658}
-.workspace .session:nth-child(3n){--session-tint:#f1eef7;--session-accent:#9a85ae}
+.workspace .session{--session-tint:#eef1ef;--session-accent:#829187;border:1px solid #c6d3cd;border-top:2px solid #789087;border-radius:0;box-shadow:none;background:var(--white);overflow:hidden}
+.workspace .session[data-weekday="1"]{--session-tint:#e9f4e9;--session-accent:#719775}
+.workspace .session[data-weekday="2"]{--session-tint:#f8f3e2;--session-accent:#a79257}
+.workspace .session[data-weekday="3"]{--session-tint:#e9f5f4;--session-accent:#63938e}
+.workspace .session[data-weekday="4"]{--session-tint:#f0ebf7;--session-accent:#937aab}
+.workspace .session[data-weekday="5"]{--session-tint:#f8ecf1;--session-accent:#ab768c}
+.workspace .session[data-weekday="6"]{--session-tint:#f2ede8;--session-accent:#9a8775}
 .workspace .session+.session{margin-top:-1px}
 .workspace .session:last-child{border-radius:0 0 5px 5px}
 .workspace .session-top{display:grid;grid-template-columns:var(--row-columns);column-gap:var(--row-gap);row-gap:5px;padding:9px 12px;align-items:center;background:var(--session-tint);min-height:62px}
@@ -723,8 +727,6 @@ textarea{resize:vertical;line-height:1.6}
 .workspace .activity.activity-exam .activity-top{background:#ffe1c2}
 .workspace .session-task .teaching-check:has(input[id^="teaching-task-"]:checked){color:#14518c;font-weight:650}
 .workspace .session-exam .teaching-check:has(input[id^="teaching-exam-"]:checked){color:#9b4600;font-weight:650}
-.workspace .session-top[data-event-type="task"]{background:#dcecff}
-.workspace .session-top[data-event-type="exam"]{background:#ffe1c2}
 .exam-reminders{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .workspace .exam-reminder{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff1df;border:1px solid #e6c197;color:#7e470c;padding:6px 10px;font-size:11px;line-height:1.4}
 .exam-reminder-text{display:flex;align-items:baseline;gap:5px 12px;flex-wrap:wrap;min-width:0}

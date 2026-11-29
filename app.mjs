@@ -520,9 +520,10 @@ function minutesLabel(minutes) {
 function dateInfo(value) {
   const date = new Date(`${value}T12:00:00Z`);
   const today = madridToday();
-  const weekday = ['D', 'L', 'M', 'X', 'J', 'V', 'S'][date.getUTCDay()];
+  const weekday = date.getUTCDay();
   return {
-    day: `${weekday} ${date.getUTCDate()}`,
+    weekday,
+    day: `${['D', 'L', 'M', 'X', 'J', 'V', 'S'][weekday]} ${date.getUTCDate()}`,
     month: new Intl.DateTimeFormat('es-ES', { month: 'short', timeZone: 'UTC' }).format(date).replace('.', ''),
     full: new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date),
     past: value < today,
@@ -857,13 +858,13 @@ function makeSession(session, sessionIndex, heading) {
   section.dataset.sessionIndex = String(sessionIndex);
   const top = node('div', 'session-top');
   top.dataset.markerTypes = types.join(' ');
-  top.dataset.eventType = activityEventType(session, first, draft);
   const toggle = node('button', 'session-toggle', isOpen ? '−' : '+');
   toggle.type = 'button';
   toggle.setAttribute('aria-label', `${isOpen ? 'Plegar' : 'Abrir'} ${displayLabel}`);
   toggle.setAttribute('aria-expanded', String(isOpen));
   toggle.setAttribute('aria-controls', `session-content-${sessionIndex}`);
   const date = dateInfo(session.date);
+  section.dataset.weekday = String(date.weekday);
   const dateTile = node('time', `date-tile${excludedSession(session) ? ' plan-excluded-date' : ''}`);
   dateTile.dateTime = session.date;
   dateTile.title = date.full;
