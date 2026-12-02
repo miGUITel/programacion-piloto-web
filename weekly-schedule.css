@@ -1,6 +1,12 @@
 /* Weekly schedule is a read-only aggregate; module hue and preparation are distinct. */
 #schedule-view { min-width:0; }
 #schedule-content { min-width:0; padding:4px 0 12px; }
+#view-schedule { position:relative; }
+#schedule-preparation-dot { position:absolute; top:3px; right:3px; width:9px; height:9px; border:1px solid white; border-radius:50%; background:#bd302a; pointer-events:none; }
+.weekly-preparation-alerts { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.weekly-preparation-alerts>.scope-note { margin:0 3px 0 0; }
+.weekly-preparation-alerts .weekly-control { font-weight:650; }
+.weekly-preparation-alerts .weekly-control[data-kind=exam] { border-color:#c79152; color:#795016; }
 .weekly-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; margin-bottom:8px; }
 .weekly-week-nav,.weekly-shortcuts { display:flex; align-items:center; gap:5px; min-width:0; }
 .weekly-week-nav { flex:1 1 220px; }

@@ -89,8 +89,16 @@ function taskMarkers(sources,records,issues) {
 const taskText = marker => `${marker.continuation?'↳':''}${marker.code ? (marker.type==='exam'?'Examen ':'')+marker.code : marker.type==='exam'?'Examen':'Tarea'}`;
 
 export function buildWeekSchedule({catalog,common,records=[],failures=[],anchorOn,today}) {
-  const startOn=weekStart(anchorOn||today),endOn=addDays(startOn,4),issues=new Set();
-  const days=Array.from({length:5},(_,i)=>({date:addDays(startOn,i),weekday:i+1,label:`${['L','M','X','J','V'][i]} ${addDays(startOn,i).slice(8)}/${addDays(startOn,i).slice(5,7)}`,nonTeaching:'',items:[]}));
+  const startOn=weekStart(anchorOn||today);
+  return buildSchedule({catalog,common,records,failures},startOn,addDays(startOn,4));
+}
+
+function buildSchedule({catalog,common,records,failures},startOn,endOn) {
+  const issues=new Set(),days=[];
+  for(let date=startOn;date<=endOn;date=addDays(date,1)){
+    const day=weekday(date);
+    days.push({date,weekday:day,label:`${'LMXJVSD'[day-1]} ${date.slice(8)}/${date.slice(5,7)}`,nonTeaching:'',items:[]});
+  }
   if(!common?.timetable || !common?.calendar || !common?.course)return {startOn,endOn,days,boundaries:[],issues:['No se han podido consultar los datos comunes.']};
   const entries=(catalog?.modules??[]).flatMap(module=>module.units.map(unit=>({...unit,moduleCode:module.code})));
   const available=[...new Map(records.filter(record=>record?.entry?.path&&record?.document?.module?.code).map(record=>[record.entry.path,record])).values()];
@@ -142,6 +150,7 @@ export function buildWeekSchedule({catalog,common,records=[],failures=[],anchorO
         const detail=unique([stateLabel,...relevant.map(source=>`${source.document.module.code} · ${source.document.unit.code} · ${source.document.unit.title}`),...reasons,...prep.map(value=>value.session.label)]).join(' · ');
         const item={key:`${groupKey}:${day.date}:${interval.start}`,moduleCode,unitCode,keyword:short,label:`${moduleCode} · ${short}${cancelled?' · '+stateLabel:''}`,taskLabel:markers.map(taskText).join(' · '),taskMarkers:markers,
           start:clock(interval.start),end:clock(interval.end),path:first.entry.path,sessionId:first.session.id,state,stateLabel,detail,placeholder:false,cancelled,
+          scheduleConfirmed:!cancelled&&!reasons.length,
           sources:relevant.map(source=>({path:source.entry.path,sessionId:source.session.id,unitCode:source.document.unit.code,keyword:keyword(source.document)}))};
         if(cancelled)historical.push(item);else day.items.push(item);
         reasons.forEach(reason=>issues.add(reason));
@@ -164,9 +173,39 @@ export function buildWeekSchedule({catalog,common,records=[],failures=[],anchorO
       if(first.cancelled||second.cancelled||first.end<=second.start||first.start>=second.end)continue;
       if(first.sessionId&&first.sessionId===second.sessionId&&first.moduleCode===second.moduleCode)continue;
       const message=`Hay sesiones o tramos de horario solapados el ${day.date}.`;issues.add(message);
-      for(const item of [first,second]){item.state='unknown';item.stateLabel=labels.unknown;item.detail+=` · ${message}`;}
+      for(const item of [first,second]){item.scheduleConfirmed=false;item.state='unknown';item.stateLabel=labels.unknown;item.detail+=` · ${message}`;}
     }
     for(const item of day.items){boundaries.add(minute(item.start));boundaries.add(minute(item.end));}
   }
   return {startOn,endOn,days,boundaries:[...boundaries].sort((a,b)=>a-b),issues:[...issues]};
+}
+
+export function upcomingPreparationAlerts({catalog,common,records=[],failures=[],today,nowMinute}) {
+  if(!common||!validDate(today)||!records.length)return [];
+  const model=buildSchedule({catalog,common,records,failures},today,addDays(today,2));
+  const byPath=new Map(records.map(record=>[record.entry.path,record]));
+  const owners=new Map();
+  for(const record of byPath.values())for(const task of record.document.tasks??[]){
+    const key=`${record.document.module.code}:${task.id}`;
+    owners.set(key,owners.has(key)?null:{entry:record.entry,task});
+  }
+  const alerts=new Map();
+  for(const day of model.days)for(const item of day.items){
+    if(!item.scheduleConfirmed||(day.date===today&&minute(item.end)<=nowMinute))continue;
+    for(const source of item.sources){
+      const {document}=byPath.get(source.path);
+      const session=document.sessions.find(s=>s.id===source.sessionId&&s.date===day.date);
+      if(session.state==='Impartida')continue;
+      const {missing}=sessionPreparation(document,session,records);
+      for(const dependency of missing){
+        if(dependency.kind!=='task'&&dependency.kind!=='exam')continue;
+        const key=`${item.moduleCode}:${dependency.id}`,owner=owners.get(key);
+        if(!owner||alerts.has(key))continue;
+        const {entry,task}=owner;
+        alerts.set(key,{entry,taskId:task.id,type:task.type,code:item.moduleCode+task.code.toUpperCase(),
+          title:task.title,date:day.date,time:item.start});
+      }
+    }
+  }
+  return [...alerts.values()];
 }

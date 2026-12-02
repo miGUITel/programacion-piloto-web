@@ -1,4 +1,4 @@
-import { addDays, buildWeekSchedule, weekStart } from './weekly-schedule.mjs?v=20261109-common-preparation';
+import { addDays, buildWeekSchedule, upcomingPreparationAlerts, weekStart } from './weekly-schedule.mjs?v=20261202-rf36';
 
 const dayLetters = ['', 'L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const dayNames = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -33,8 +33,8 @@ function clusters(items) {
   return groups;
 }
 
-export function createWeeklyScheduleUI({ getState, isBusy, onOpen, onRefresh }) {
-  let anchorOn=null, selectedDate=null, localError='';
+export function createWeeklyScheduleUI({ getState, isBusy, onOpen, onRefresh, onOpenPreparation }) {
+  let anchorOn=null, selectedDate=null, localError='', renderedAlerts='';
   const root = () => document.getElementById('schedule-content');
   const today = () => {
     const value=getState().today;
@@ -65,6 +65,34 @@ export function createWeeklyScheduleUI({ getState, isBusy, onOpen, onRefresh }) 
   function open(path,sessionId) {
     if(isBusy())return;
     Promise.resolve(onOpen(path,sessionId)).catch(()=>{localError='No se ha podido abrir la sesión. La consulta y las notas se conservan.';render();});
+  }
+  function updatePreparationAlerts() {
+    const state=getState();
+    const alerts=state.commonError?[]:upcomingPreparationAlerts({...state,records:state.alertRecords});
+    const calendar=document.getElementById('view-schedule');
+    const dot=document.getElementById('schedule-preparation-dot');
+    const bar=document.getElementById('weekly-preparation-alerts');
+    const count=alerts.length;
+    const notice=count?` · ${count} ${count===1?'tarea o examen por preparar':'tareas o exámenes por preparar'}`:'';
+    dot.hidden=!count;
+    calendar.title=`Horario${notice}`;
+    calendar.setAttribute('aria-label',`Horario de todos los módulos${notice}`);
+    bar.hidden=!count;
+    const signature=JSON.stringify(alerts);
+    if(signature!==renderedAlerts){
+      renderedAlerts=signature;
+      bar.replaceChildren();
+      if(count)bar.append(element('span','scope-note','Por preparar'));
+      for(const alert of alerts){
+        const label=`${alert.code}: ${alert.type==='exam'?'Examen':'Tarea'} · ${alert.title} · ${shortDate(alert.date)} ${alert.time}. Abrir preparación`;
+        const item=element('button','weekly-control',alert.code);
+        item.type='button';item.title=label;item.dataset.kind=alert.type;
+        item.setAttribute('aria-label',label);
+        item.addEventListener('click',()=>{if(!isBusy())onOpenPreparation(alert.entry,alert.taskId);});
+        bar.append(item);
+      }
+    }
+    for(const item of bar.querySelectorAll('button'))item.disabled=isBusy();
   }
   function tile(item) {
     const sources=item.sources||[];
@@ -188,5 +216,5 @@ export function createWeeklyScheduleUI({ getState, isBusy, onOpen, onRefresh }) 
     container.append(desktop(model,state),mobile(model));
     if(focusKey)container.querySelector(`[data-schedule-focus="${focusKey}"]`)?.focus({preventScroll:true});
   }
-  return {render,focusTomorrow(){if(!anchorOn){anchorOn=tomorrow();selectedDate=anchorOn;}render();},clear(){anchorOn=null;selectedDate=null;localError='';root()?.replaceChildren();}};
+  return {render,updatePreparationAlerts,focusTomorrow(){if(!anchorOn){anchorOn=tomorrow();selectedDate=anchorOn;}render();},clear(){anchorOn=null;selectedDate=null;localError='';root()?.replaceChildren();updatePreparationAlerts();}};
 }

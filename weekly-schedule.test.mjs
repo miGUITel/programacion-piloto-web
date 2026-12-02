@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addDays,weekStart,buildWeekSchedule} from './weekly-schedule.mjs';
+import {addDays,weekStart,buildWeekSchedule,upcomingPreparationAlerts} from './weekly-schedule.mjs';
 
 const slot=(moduleCode,weekday=1,start='08:30',end='09:25')=>({id:`${moduleCode}-${weekday}-${start}`,type:'teaching',moduleCode,weekday,start,end});
 function common(weekly=[slot('SR')]) {
@@ -111,4 +111,46 @@ test('unapproved tasks are not invented as official markers and duplicate identi
   let model=build([first]);assert.equal(model.days[0].items[0].taskLabel,'');
   first.document.tasks[0].approved=true;second.document.tasks=structuredClone(first.document.tasks);
   model=build([first,second]);assert.equal(model.days[0].items[0].state,'unknown');assert.equal(model.days[0].items[0].taskLabel,'');assert(model.issues.some(i=>i.includes('aparece en varias unidades')));
+});
+
+test('preparation alerts use the next two calendar days, saved item states and the first explicit use',()=>{
+  const task={id:'t',code:'0502',type:'task',title:'Tarea pendiente',preparation:'draft'};
+  const exam={id:'e',code:'05ex',type:'exam',title:'Examen pendiente',presentation:{sessionId:'monday'}};
+  const owner=record('SR','UT05',[]);
+  owner.document.tasks=[task,{id:'ready',code:'0503',type:'task',title:'Preparada',preparation:'ready'}];
+  const use=record('SR','UT06',[
+    {id:'friday-morning',date:'2026-11-06',activities:[activity('a')]},
+    {id:'friday',date:'2026-11-06',activities:[activity('b','09:25','10:20',{taskRefs:['t','ready']})],resourceRefs:['web']},
+    {id:'monday',date:'2026-11-09',activities:[activity('c','08:30','09:25',{taskRefs:['t']})]},
+    {id:'monday-continuation',date:'2026-11-09',activities:[activity('d','09:25','10:20',{taskRefs:['t']})]},
+  ]);
+  use.document.tasks=[exam,{id:'past',code:'0600',type:'task',title:'Clase terminada',presentation:{sessionId:'friday-morning'}}];
+  const records=[owner,use],course=common([slot('SR',5,'08:30','10:20'),slot('SR',1,'08:30','10:20')]);
+  const query=(today,nowMinute)=>upcomingPreparationAlerts({catalog:catalog(records),common:course,records,today,nowMinute});
+  assert.deepEqual(query('2026-11-06',9*60+25).map(x=>[x.code,x.entry.path,x.time]),[['SR0502','SR/UT05.json','09:25']]);
+  assert.deepEqual(query('2026-11-07',0).map(x=>x.code),['SR0502','SR05EX']);
+  task.preparation='ready';
+  assert.deepEqual(query('2026-11-07',0).map(x=>x.code),['SR05EX']);
+  exam.preparation='ready';
+  assert.deepEqual(query('2026-11-07',0),[]);
+});
+
+test('preparation alerts skip inactive or unconfirmed classes and resources without a task identity',()=>{
+  const sessions=[
+    {id:'taught',date:'2026-11-02',state:'Impartida',activities:[activity('a')]},
+    {id:'cancelled',date:'2026-11-02',state:'Cancelada',activities:[activity('b')]},
+    {id:'moved',date:'2026-11-03',state:'Reprogramada',activities:[activity('c')]},
+    {id:'holiday',date:'2026-11-03',activities:[activity('d')]},
+    {id:'mismatch',date:'2026-11-04',activities:[activity('e')]},
+    {id:'web-only',date:'2026-11-04',activities:[activity('f','09:25','10:20')],resourceRefs:['web'],eventTypes:['exam']},
+  ];
+  const r=record('SR','UT05',sessions);
+  r.document.tasks=sessions.slice(0,-1).map(s=>({id:s.id,code:s.id,type:'task',title:s.id,presentation:{sessionId:s.id}}));
+  const course=common([slot('SR'),slot('SR',2),slot('SR',3,'09:25','10:20')]);
+  course.calendar.nonTeaching=[{from:'2026-11-03',through:'2026-11-03',title:'Festivo'}];
+  const state={catalog:catalog([r]),common:course,records:[r],today:'2026-11-02',nowMinute:0};
+  assert.deepEqual(upcomingPreparationAlerts(state),[]);
+  sessions[4].activities=[activity('e','09:25','09:50')];
+  sessions[5].activities=[activity('f','09:50','10:20')];
+  assert.deepEqual(upcomingPreparationAlerts(state).map(x=>x.code),['SRMISMATCH']);
 });

@@ -1,5 +1,5 @@
 import { createReplanningUI } from './replanning-ui.mjs?v=20261109-common-preparation';
-import { createWeeklyScheduleUI } from './weekly-schedule-ui.mjs?v=20261109-common-preparation';
+import { createWeeklyScheduleUI } from './weekly-schedule-ui.mjs?v=20261202-rf36';
 import { sessionDisplayLabel, chronologicalSessionRows, excludedSession } from './replanning.mjs?v=20261109-common-preparation';
 import { createContextMemory, catalogEntries, chooseStartup, resolveRemembered, unitContext, meetingContext, meetingsForDay, madridClock } from './startup-context.mjs?v=20261109-common-preparation';
 import { elapsedTiming, timingDescription } from './row-time.mjs?v=20261109-common-preparation';
@@ -30,7 +30,7 @@ import { renderUnitInformation, sessionInformationLines } from './unit-informati
 import { createUnitCurriculumUI } from './unit-curriculum-ui.mjs?v=20261111-followup';
 import { followupCurriculum, unitFollowupAlerts } from './student-followup.mjs?v=20261113-followup';
 import { createStudentFollowupUI } from './student-followup-ui.mjs?v=20261113-ra-overview';
-import { createPreparationUI } from './preparation-ui.mjs?v=20261109-common-preparation';
+import { createPreparationUI } from './preparation-ui.mjs?v=20261202-rf36';
 import { createSessionEditorUI, bindSessionEditRow } from './session-editor-ui.mjs?v=20261109-common-preparation';
 
 const $ = (id) => document.getElementById(id);
@@ -194,6 +194,7 @@ function updateSaveState() {
   meetingsUI.availability();
   meetingWorkUI.availability();
   meetingTaskListUI.availability();
+  weeklyUI.updatePreparationAlerts();
   if (currentView === 'schedule') weeklyUI.render();
 }
 
@@ -1181,7 +1182,7 @@ async function initializeContext() {
     })),
     meetingReader.load(catalog).catch(() => null),
   ]);
-  startupCommon = commonResult;
+  startupCommon = weeklyCommon = commonResult;
   if (meetingResult) { meetingsUI.seed(meetingResult); appendMeetingSpaces(); }
   else warnNavigation('No se ha podido leer el registro de reuniones. Puedes reintentarlo desde Reuniones.');
   const loaded = new Map(), failures = [];
@@ -1837,12 +1838,17 @@ const replanningUI = createReplanningUI({
   getState: () => ({ document: draft, records: moduleRecords(), connection, catalog, complete: moduleContextReady && !moduleFailures().length && !teachingTimeline.errors.length }),
 });
 const weeklyUI = createWeeklyScheduleUI({
-  getState: () => ({ catalog, common: weeklyCommon, records: libraryRecords(),
-    failures: [...moduleLoadFailures.map(entry => entry.path), ...(blockedSave && activeEntry ? [activeEntry.path] : [])],
-    today: madridToday(), commonError: weeklyCommonError, loading: weeklyLoading || !moduleContextReady }),
+  getState: () => {
+    const clock = madridClock();
+    return { catalog, common: weeklyCommon, records: libraryRecords(),
+      alertRecords: moduleContextReady && savedDocument ? [...moduleDocuments.values(), { entry: activeEntry, document: savedDocument }] : [],
+      failures: [...moduleLoadFailures.map(entry => entry.path), ...(blockedSave && activeEntry ? [activeEntry.path] : [])],
+      today: clock.date, nowMinute: clock.minute, commonError: weeklyCommonError, loading: weeklyLoading || !moduleContextReady };
+  },
   isBusy: () => busy,
   onOpen: (path, sessionId) => openModuleSource(path, sessionId),
   onRefresh: () => refreshWeeklySchedule(true),
+  onOpenPreparation: (entry, taskId) => preparationUI.open(entry, { taskId }),
 });
 const moduleViews = createModuleViews({
   makeTaskNotesActions,
@@ -1870,7 +1876,7 @@ $('resume-task-notes').addEventListener('click', () => {
   const task = taskNotesUI.current(); if (!task || busy) return;
   document.querySelector('.connection-menu')?.removeAttribute('open'); taskNotesUI.open(task);
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && draft) { refreshTemporalIndicators(); renderSessionBand(); moduleViews.render(); if (currentView === 'schedule') weeklyUI.render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && draft) { refreshTemporalIndicators(); renderSessionBand(); moduleViews.render(); weeklyUI.updatePreparationAlerts(); if (currentView === 'schedule') weeklyUI.render(); } });
 const meetingsUI = createMeetingWorkspace({
   getCatalog:()=>catalog,getReader:()=>meetingReader,getCommon:()=>startupCommon,
   loadCommon:async()=>{startupCommon=(await connection.loadCommon(catalog)).document;return startupCommon;},
@@ -1899,6 +1905,7 @@ $('tasks-source').addEventListener('change',()=>{if(!busy&&!meetingWorkOpen())re
 setInterval(() => {
   if (!draft) return;
   refreshTemporalIndicators();
+  weeklyUI.updatePreparationAlerts();
   if ($('session-band').dataset.today !== madridToday()) { renderSessionBand(); moduleViews.render(); if (currentView === 'schedule') weeklyUI.render(); }
 }, 60000);
 updateSaveState();

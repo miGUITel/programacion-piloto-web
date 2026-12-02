@@ -85,6 +85,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       const count = el('p', 'scope-note'); count.id = 'preparation-total-' + key; group.append(count);
       for (const task of groups[key].items) {
         const row = el('div', 'preparation-task'), label = el('label', 'preparation-task-label'), input = el('input'); input.type = 'checkbox'; input.checked = task.preparation === 'ready';
+        input.dataset.preparationTaskId = task.id;
         input.setAttribute('aria-label', `${type === 'task' ? 'Preparada' : 'Preparado'}: ${task.code} · ${task.title}`);
         input.addEventListener('change', () => {
           const added = values.additions.find(item => item.id === task.id);
@@ -213,7 +214,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     for (const session of loaded.document.sessions) { const option = el('option', '', `S${session.number} · ${session.date} · ${session.activities[0]?.title || 'Sesión'}`); option.value = session.id; select.append(option); }
     preview();
   }
-  async function open(target, reloading = false) {
+  async function open(target, { reloading = false, taskId } = {}) {
     if (isBusy() || (!reloading && ($('preparation-dialog').open || !canOpen()))) return;
     if (!reloading) position = { x: window.scrollX, y: window.scrollY, focus: document.activeElement };
     setBusy(true);
@@ -228,6 +229,10 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       const text = error instanceof PreparationError ? error.message : 'No se ha podido leer la preparación. Se conservan las notas y cualquier borrador anterior.';
       if (reloading) message(text, 'error'); else onMessage(text, 'error');
     } finally { setBusy(false); availability(); onStateChange(); }
+    if (taskId && $('preparation-dialog').open) {
+      [...$('preparation-task-lists').querySelectorAll('[data-preparation-task-id]')]
+        .find(input => input.dataset.preparationTaskId === taskId)?.focus();
+    }
   }
   function clear() { loaded = null; entry = null; values = null; sourceStore = null; blocked = false; resetNewTask(); $('preparation-dialog').close(); $('preparation-fields').replaceChildren(); $('preparation-title').textContent = ''; $('preparation-result').textContent = ''; $('preparation-detail').textContent = ''; message(); }
   function close() {
@@ -275,7 +280,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
   });
   $('preparation-close').addEventListener('click', close);
   $('preparation-dialog').addEventListener('cancel', event => { event.preventDefault(); close(); });
-  $('preparation-reload').addEventListener('click', async () => { if (!entry || isBusy() || (pending() && !window.confirm('Descarga el borrador si quieres conservarlo. ¿Descartarlo y revisar GitHub?'))) return; await open(entry, true); });
+  $('preparation-reload').addEventListener('click', async () => { if (!entry || isBusy() || (pending() && !window.confirm('Descarga el borrador si quieres conservarlo. ¿Descartarlo y revisar GitHub?'))) return; await open(entry, { reloading: true }); });
   $('preparation-download').addEventListener('click', () => {
     if (!loaded || isBusy()) return;
     const data = { moduleCode: entry.moduleCode, unitCode: entry.unitCode, path: entry.path, baseSha: loaded.sha, preparation: values, ...(unfinishedTask() ? { unfinishedTask: newTaskInput() } : {}) };
