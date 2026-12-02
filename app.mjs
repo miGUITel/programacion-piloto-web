@@ -15,7 +15,7 @@ import { createSuggestionsUI } from './suggestions-ui.mjs?v=20261109-common-prep
 import { createGeneralNotesUI } from './general-notes-ui.mjs?v=20261109-common-preparation';
 import { orderedUnits, unitLabel, madridToday, presentationPeriods, compactSessionHeaders, globalSessionExpansion, calendarCurrentUnits } from './unit-tools.mjs?v=20261109-common-preparation';
 import { sessionRowResources } from './session-resource-defaults.mjs?v=20261109-common-preparation';
-import { createRowResourcesUI } from './row-resources-ui.mjs?v=20261128-rf44';
+import { createResourceIcon, createRowResourcesUI } from './row-resources-ui.mjs?v=20261202-rf40';
 import { eventTypes, setSessionEventType, activityEventType, activityEventTypes, taskProgress, sessionTaskTargets, moduleTimeline, unitExamReminders, setExamAnnouncement } from './teaching.mjs?v=20261109-common-preparation';
 import { libraryIntegrity } from './model-v3.mjs?v=20261109-common-preparation';
 import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261128-rf44';
@@ -939,7 +939,23 @@ function renderStats() {
   }
 }
 
+function renderModuleMoodleCourse() {
+  const link = $('unit-moodle-course');
+  const module = catalog?.modules.find(item => item.code === draft?.module.code);
+  const url = module?.moodleCourseUrl;
+  if (typeof url !== 'string' || !/^https:\/\/aulavirtual\.murciaeduca\.es\/course\/view\.php\?id=[1-9]\d*$/.test(url)) {
+    link.hidden = true;
+    link.removeAttribute('href');
+    return;
+  }
+  link.href = url;
+  link.title = `Abrir Aula Virtual del módulo ${module.code}`;
+  link.setAttribute('aria-label', link.title);
+  link.hidden = false;
+}
+
 function renderSessions() {
+  renderModuleMoodleCourse();
   renderUnitInformation($('unit-information'), draft, $('unit-information-open'));
   replanningUI.render();
   const records = moduleRecords();
@@ -1278,6 +1294,7 @@ function disconnect() {
   activeEntry = null;
   savedDocument = null;
   draft = null;
+  renderModuleMoodleCourse();
   originalSha = null;
   blockedSave = false;
   failedSave = false;
@@ -1814,6 +1831,7 @@ const rowResourcesUI = createRowResourcesUI({
   canOpen: () => Boolean(connection && draft) && !document.querySelector('dialog[open]:not(.row-resource-picker)'),
   openPrivate: resource => resourcesUI.openPrivate(resource),
 });
+$('unit-moodle-course').append(createResourceIcon('moodle'));
 const replanningUI = createReplanningUI({
   isBusy: () => busy,
   getState: () => ({ document: draft, records: moduleRecords(), connection, catalog, complete: moduleContextReady && !moduleFailures().length && !teachingTimeline.errors.length }),

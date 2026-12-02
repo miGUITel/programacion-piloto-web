@@ -85,7 +85,7 @@ export async function verifyPublishedResource(candidate, webRoot, { fetchImpl = 
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
-function icon(id) {
+export function createResourceIcon(id) {
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
   for(const d of icons.get(id)?.paths??['M5 12h.01M12 12h.01M19 12h.01']){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);svg.append(path);}
@@ -177,11 +177,11 @@ export function createRowResourcesUI({isBusy,canOpen,openPrivate,getModuleResour
       const single=group.resources.length===1,resource=group.resources[0];
       const label=single?`${group.label}: ${resource.title}`:`${group.label}: ${group.resources.length} recursos. Elegir material`;
       const item=single?control(resource,moduleCode,''):node('button');
-      item.className='resource-icon';item.dataset.resourceGroup=group.id;item.title=label;item.setAttribute('aria-label',label);item.append(icon(group.id));
+      item.className='resource-icon';item.dataset.resourceGroup=group.id;item.title=label;item.setAttribute('aria-label',label);item.append(createResourceIcon(group.id));
       if(!single){item.type='button';item.setAttribute('aria-haspopup','dialog');item.setAttribute('aria-controls','row-resource-picker');const count=node('span','resource-count',String(group.resources.length));count.setAttribute('aria-hidden','true');item.append(count);item.addEventListener('click',()=>showGroups([group],moduleCode,item));}
       cell.append(item);
     }
-    if(overflow){const more=node('button','resource-icon');more.type='button';more.title='Más recursos';more.setAttribute('aria-label','Más tipos de recurso');more.setAttribute('aria-haspopup','dialog');more.append(icon('more'));more.addEventListener('click',()=>showGroups(selected.slice(3),moduleCode,more));cell.append(more);}
+    if(overflow){const more=node('button','resource-icon');more.type='button';more.title='Más recursos';more.setAttribute('aria-label','Más tipos de recurso');more.setAttribute('aria-haspopup','dialog');more.append(createResourceIcon('more'));more.addEventListener('click',()=>showGroups(selected.slice(3),moduleCode,more));cell.append(more);}
     if(unresolved.length){const warning=node('span','resource-reference-warning','!');warning.title='Hay referencias pendientes de resolver';warning.setAttribute('aria-label',warning.title);cell.append(warning);}
     cell.classList.toggle('is-empty',!resources.length&&!unresolved.length);
   }
@@ -233,7 +233,7 @@ export function createRowResourcesUI({isBusy,canOpen,openPrivate,getModuleResour
       item.title = label;
       item.setAttribute('aria-label', label);
       item.dataset.taskAction = `link-${type}`;
-      item.append(icon(type));
+      item.append(createResourceIcon(type));
       if (!resource) {
         const plus = node('span', 'task-link-plus', '+');
         plus.setAttribute('aria-hidden', 'true');

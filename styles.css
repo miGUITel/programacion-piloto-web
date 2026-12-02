@@ -1154,6 +1154,7 @@ textarea{resize:vertical;line-height:1.6}
 
 /* Preparation belongs to the Sessions heading, not a separate row. */
 .workspace .session-list-heading { display:flex; flex-wrap:wrap; justify-content:flex-start; gap:8px; align-items:center; min-width:0; }
+.session-heading-title { display:flex; align-items:center; gap:6px; }
 .session-list-heading h2 { margin:0; white-space:nowrap; }
 .session-list-heading .unit-preparation { margin:0; }
 .session-list-heading .preparation-badge { padding:4px 8px; font-size:11px; }
@@ -1382,7 +1383,7 @@ dialog :is(.suggestions-header,.editor-header) > :first-child { min-width:0; ove
 /* Compact resource links: only the available types, never full paths in a row. */
 .row-resources { position:relative; flex-wrap:nowrap; gap:3px; min-height:28px; }
 .row-resources.is-empty { min-height:0; }
-.row-resources .resource-icon,.task-link-actions .resource-icon { position:relative; flex:0 0 28px; display:inline-flex; align-items:center; justify-content:center; width:28px; min-width:28px; height:28px; padding:4px; border:1px solid #c4d2c5; border-radius:5px; color:var(--ink); background:var(--white); text-decoration:none; cursor:pointer; }
+.row-resources .resource-icon,.task-link-actions .resource-icon,.unit-moodle-course { position:relative; flex:0 0 28px; display:inline-flex; align-items:center; justify-content:center; width:28px; min-width:28px; height:28px; padding:4px; border:1px solid #c4d2c5; border-radius:5px; color:var(--ink); background:var(--white); text-decoration:none; cursor:pointer; }
 .task-link-actions { display:inline-flex; flex:none; gap:4px; }
 .task-link-actions .resource-icon { color:#1d5274; }
 .task-link-actions .task-link-missing { color:#525c62; background:#edf0f1; border-color:#afb9bd; }
@@ -1408,6 +1409,7 @@ dialog :is(.suggestions-header,.editor-header) > :first-child { min-width:0; ove
 @media (max-width:680px) {
   .row-resources { gap:5px; min-height:44px; }
   .row-resources .resource-icon { flex-basis:44px; width:44px; min-width:44px; height:44px; padding:10px; }
+  .unit-moodle-course { flex-basis:44px; width:44px; min-width:44px; height:44px; padding:10px; }
   .task-link-actions .resource-icon { flex-basis:36px; width:36px; min-width:36px; height:36px; }
   .resource-icon svg { width:21px; height:21px; }
   .resource-count { top:1px; right:1px; min-width:14px; height:14px; font-size:10px; line-height:14px; }
