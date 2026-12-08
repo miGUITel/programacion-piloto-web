@@ -7,8 +7,10 @@ import { eventTypes } from './teaching.mjs?v=20261109-common-preparation';
 import { taskStates } from './task-cycle.mjs?v=20261109-common-preparation';
 import { hasTaskPlan, taskHeading } from './task-plan.mjs?v=20261109-common-preparation';
 import { preparationBadge } from './preparation-ui.mjs?v=20261109-common-preparation';
+import { createCoursePlanView } from './course-plan-ui.mjs?v=20261208-mo-calendar';
 
 const $ = id => document.getElementById(id);
+const moduleSections = ['sessions', 'course-plan', 'timetable', 'calendar', 'evaluations'];
 function el(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -38,6 +40,11 @@ export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPre
   let section = 'sessions', common = null, commonError = '', commonLoading = false, commonAttempted = false;
   let commonConnection = null, commonKey = '', generation = 0;
   let overviewDays = [];
+  const coursePlan = createCoursePlanView({
+    root: $('module-course-plan'), onOpen,
+    onCancellation: (document, date) => onShift?.({ document }, { sourceDate: date }),
+    onRefreshCommon: () => readCommon(),
+  });
 
   function resizeOverview() {
     const grid = $('module-grid'), header = grid.querySelector('.overview-weekdays');
@@ -74,19 +81,20 @@ export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPre
   }
 
   function renderCommonSection(module, busy) {
-    for (const name of ['sessions', 'timetable', 'calendar', 'evaluations']) {
+    for (const name of moduleSections) {
       $('module-tab-' + name).setAttribute('aria-pressed', String(section === name));
       $('module-tab-' + name).disabled = busy;
     }
     $('module-sessions-panel').hidden = section !== 'sessions';
-    $('module-common-panel').hidden = section === 'sessions';
+    $('module-course-plan').hidden = section !== 'course-plan';
+    $('module-common-panel').hidden = section === 'sessions' || section === 'course-plan';
     $('common-scope').hidden = section === 'calendar';
     $('common-scope').disabled = busy;
     $('common-refresh').disabled = busy || commonLoading;
     $('common-message').textContent = commonLoading ? 'Leyendo los datos comunes…' : commonError;
     $('common-message').className = `message${commonError ? ' error' : ''}`;
     $('common-message').hidden = !commonLoading && !commonError;
-    renderCommonCourse($('common-content'), common, section, module.code, $('common-scope').value === 'all');
+    if (!$('module-common-panel').hidden) renderCommonCourse($('common-content'), common, section, module.code, $('common-scope').value === 'all');
   }
 
   function renderOverview(module, records, today, activePath) {
@@ -220,6 +228,10 @@ export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPre
     $('tasks-scope').textContent = `${allRecords.length}/${total} UT leídas · ${historical} tareas/exámenes históricos sin sesiones importadas.${!ready ? ' Cargando…' : ''}${allFailures.length ? ` Lista incompleta: no se han podido leer ${allFailures.map(entry => entry.moduleCode + ' · ' + entry.unitCode).join(', ')}.` : ''}`;
     renderOverview(module, records, today, activePath);
     renderCommonSection(module, busy);
+    if (state.view === 'module' && section === 'course-plan') {
+      const savedRecords = records.map(record => record.entry.path === activePath && state.savedDocument ? { ...record, document: state.savedDocument } : record);
+      coursePlan.render({ ...state, records: savedRecords, common, commonError });
+    } else coursePlan.leave();
 
     fillSelect($('tasks-module'), [['', 'Todos'], ...catalog.modules.map(item => [item.code, item.code])], $('tasks-module').value);
     const tasks = moduleTasks(taskRecords, undefined, today);
@@ -285,7 +297,7 @@ export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPre
   }
 
   ['overview-month', 'common-scope', 'tasks-module', 'tasks-unit', 'tasks-status'].forEach(id => $(id).addEventListener('change', render));
-  for (const name of ['sessions', 'timetable', 'calendar', 'evaluations']) $('module-tab-' + name).addEventListener('click', () => { section = name; render(); });
+  for (const name of moduleSections) $('module-tab-' + name).addEventListener('click', () => { section = name; render(); });
   $('common-refresh').addEventListener('click', readCommon);
   $('retry-tasks').addEventListener('click', onRetry);
   return { render, capturePosition, restorePosition, enterTasks(moduleCode, unitCode = '') {
@@ -297,6 +309,7 @@ export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPre
     render();
   }, clear() {
     generation++; common = null; commonError = ''; commonLoading = false; commonAttempted = false; commonConnection = null; commonKey = ''; section = 'sessions';
+    coursePlan.clear();
     $('common-content').replaceChildren(); $('common-message').textContent = ''; $('common-message').hidden = true;
     $('common-scope').value = 'module';
     filterModule = ''; $('module-grid').replaceChildren(); $('tasks-list').replaceChildren();

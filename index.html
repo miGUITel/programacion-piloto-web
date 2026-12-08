@@ -14,7 +14,8 @@
   <link rel="stylesheet" href="./styles.css?v=20261208-rf42-ficha">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
-  <script type="module" src="./app.mjs?v=20261208-rf42-ficha"></script>
+  <link rel="stylesheet" href="./course-plan.css?v=20261208-mo-calendar">
+  <script type="module" src="./app.mjs?v=20261208-mo-calendar"></script>
 </head>
 <body>
   <header class="app-header">
@@ -134,7 +135,7 @@
           <details class="meeting-schedule-picker" hidden><summary>Consultar una convocatoria del horario</summary><div class="meeting-toolbar"><label>Fecha del horario<input id="meeting-date" type="date"></label><label>Reunión del horario<select id="meeting-select"></select></label></div></details>
         </section>
         <section id="module-view" aria-label="Vista general del módulo" hidden>
-          <nav class="module-sections" aria-label="Consultas del módulo"><button id="module-tab-sessions" class="layout-button" type="button" aria-pressed="true">Sesiones</button><button id="module-tab-timetable" class="layout-button" type="button" aria-pressed="false">Horario</button><button id="module-tab-calendar" class="layout-button" type="button" aria-pressed="false">Calendario escolar</button><button id="module-tab-evaluations" class="layout-button" type="button" aria-pressed="false">Evaluaciones</button></nav>
+          <nav class="module-sections" aria-label="Consultas del módulo"><button id="module-tab-sessions" class="layout-button" type="button" aria-pressed="true">Sesiones</button><button id="module-tab-course-plan" class="layout-button" type="button" aria-pressed="false" aria-controls="module-course-plan">Calendario del curso</button><button id="module-tab-timetable" class="layout-button" type="button" aria-pressed="false">Horario</button><button id="module-tab-calendar" class="layout-button" type="button" aria-pressed="false">Calendario escolar</button><button id="module-tab-evaluations" class="layout-button" type="button" aria-pressed="false">Evaluaciones</button></nav>
           <div id="module-sessions-panel">
           <div class="module-view-toolbar"><label class="visually-hidden" for="overview-month">Fechas</label><select id="overview-month"></select><label class="session-history-option"><input id="module-show-session-history" type="checkbox" aria-controls="module-grid">Mostrar historial de sesiones</label><span class="module-legend"><span class="band-key task-key"></span>Tarea <span class="band-key exam-key"></span>Examen</span></div>
           <p id="module-scope" class="scope-note"></p>
@@ -142,6 +143,7 @@
           <p id="overview-empty" class="empty-sessions" hidden>No hay sesiones en este intervalo.</p>
           <p class="scope-note">Columnas por día de la semana. <span id="overview-history-legend" hidden>Tachado: cancelada o reprogramada. </span>Subrayado rojo: fecha pasada.</p>
           </div>
+          <div id="module-course-plan" hidden></div>
           <div id="module-common-panel" class="common-readonly" hidden>
             <div class="module-view-toolbar"><label class="visually-hidden" for="common-scope">Ámbito de consulta</label><select id="common-scope"><option value="module">Este módulo</option><option value="all">Todos</option></select><button id="common-refresh" type="button" class="button button-small">Actualizar consulta</button><span class="scope-note">Solo lectura</span></div>
             <p id="common-message" class="message" role="status" aria-live="polite" hidden></p>

@@ -2,6 +2,7 @@ import { validateResources, validateModuleResources, moduleResourcePath, validGi
 import { officialCode, validateExtendedTask, validateV3Document } from './model-v3.mjs?v=20261109-common-preparation';
 import { moduleProfilePath, validateModuleProfile } from './module-profile.mjs?v=20261109-common-preparation';
 import { commonCoursePath, validateCommonCourse } from './common-course.mjs?v=20261109-common-preparation';
+import { coursePlanReference } from './course-plan.mjs?v=20261208-mo-calendar';
 
 import { validatePlanningChanges } from './replanning.mjs?v=20261109-common-preparation';
 import { validateTeachingNotes } from './task-teaching-notes.mjs?v=20261109-common-preparation';
@@ -394,6 +395,7 @@ export class GithubStore {
   #queue = Promise.resolve();
   #needsReload = false;
   #entry = DEFAULT_ENTRY;
+  #coursePlanCatalog;
 
   constructor({ token, fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
     if (!nonemptyText(token)) throw new ApiError('Introduce un token para conectar con GitHub.', { code: 'MISSING_TOKEN' });
@@ -419,7 +421,7 @@ export class GithubStore {
     return result;
   }
 
-  async #request(method, body, path, repository = `${OWNER}/${REPOSITORY}`, gitData = false) {
+  async #request(method, body, path, repository = `${OWNER}/${REPOSITORY}`, gitData = false, ref = BRANCH) {
     const writing = method !== 'GET';
     const controller = new AbortController();
     let timer;
@@ -434,7 +436,7 @@ export class GithubStore {
       try {
         const endpoint = gitData ? `https://api.github.com/repos/${OWNER}/${REPOSITORY}/git/${path}`
           : repository === `${OWNER}/${REPOSITORY}` ? `${CONTENTS_ENDPOINT}${path}` : `https://api.github.com/repos/${repository}/contents/${path}`;
-        response = await this.#fetch(writing || gitData ? endpoint : `${endpoint}?ref=${BRANCH}`, {
+        response = await this.#fetch(writing || gitData ? endpoint : `${endpoint}?ref=${encodeURIComponent(ref)}`, {
           method,
           signal: controller.signal,
           cache: 'no-store',
@@ -470,8 +472,8 @@ export class GithubStore {
     }
   }
 
-  async #readJson(path, code) {
-    const result = await this.#request('GET', undefined, path);
+  async #readJson(path, code, ref = BRANCH) {
+    const result = await this.#request('GET', undefined, path, undefined, false, ref);
     try {
       if (!isObject(result) || result.encoding !== 'base64' || !nonemptyText(result.sha)) throw new Error();
       if (Object.hasOwn(result, 'path') && result.path !== path) throw new Error();
@@ -500,6 +502,31 @@ export class GithubStore {
       if (errors.length) throw new ApiError('Los datos comunes no cumplen el contrato.', { code: 'INVALID_DOCUMENT', errors });
       return { document, sha };
     });
+  }
+
+  async loadCoursePlanReference(moduleCode) {
+    if (!MODULE_CODES.has(moduleCode)) throw new ApiError('El módulo de referencia no es válido.', { code: 'INVALID_TARGET' });
+    const { course, commit } = coursePlanReference;
+    this.#coursePlanCatalog ??= this.#readJson('catalog.json', 'INVALID_CATALOG', commit).then(({ value }) => {
+      if (validateCatalog(value).length || commonCoursePath(value) !== `common/course-${course}.json`) {
+        throw new ApiError('El catálogo de referencia no cumple el formato.', { code: 'INVALID_CATALOG' });
+      }
+      return value;
+    }).catch(error => { this.#coursePlanCatalog = undefined; throw error; });
+    const catalog = await this.#coursePlanCatalog;
+    const units = catalog.modules.find(module => module.code === moduleCode)?.units ?? [];
+    return Promise.all(units.map(async unit => {
+      const { id: unitId, code: unitCode, path } = unit;
+      try {
+        const { value: document } = await this.#readJson(path, 'INVALID_DOCUMENT', commit);
+        if (validateDocument(document, { moduleCode, unitId, unitCode, path }).length) {
+          throw new ApiError('La unidad de referencia no cumple el formato.', { code: 'INVALID_DOCUMENT' });
+        }
+        return { unit, document };
+      } catch {
+        return { unit, document: null };
+      }
+    }));
   }
 
   loadModuleProfile(module) {
