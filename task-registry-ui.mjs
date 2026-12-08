@@ -20,8 +20,18 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   const schedulingExam = () => sessionContext?.action === 'schedule-exam';
   const planningOnly = () => postponing() || schedulingExam();
   const recording = () => sessionContext?.action === 'add' || sessionContext?.action === 'present';
+  const inspecting = () => sessionContext?.action === 'inspect';
+  const trackingReadOnly = () => planningOnly() || inspecting();
   const canEditLinks = () => Boolean(current && !sessionContext && current.type !== 'exam' && linksSection && linkInputs.size === taskLinkTypes.length);
+  function readTracking() {
+    const values = Object.fromEntries(taskDateFields.map(field => [field, $('registry-' + field).value]));
+    values.presented = $('registry-presented').checked;
+    values.corrected = $('registry-corrected').checked;
+    if (canEditLinks()) values.links = Object.fromEntries([...linkInputs].map(([type, input]) => [type, input.value.trim()]));
+    return values;
+  }
   function readForm() {
+    if (inspecting()) return {};
     if (schedulingExam()) {
       const { action, sessionId } = sessionContext;
       return { sessionPresentation: { action, sessionId } };
@@ -31,31 +41,33 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
       const to = $('registry-postponement').value;
       return to === '' ? {} : { sessionPresentation: { action, sessionId, toSessionId: to === 'undated' ? null : to.slice('session:'.length) } };
     }
-    const values = Object.fromEntries(taskDateFields.map(field => [field, $('registry-' + field).value]));
-    values.presented = $('registry-presented').checked;
-    values.corrected = $('registry-corrected').checked;
+    const values = readTracking();
     if (recording()) {
       const { action, sessionId } = sessionContext;
       values.sessionPresentation = { action, sessionId };
     }
-    if (canEditLinks()) values.links = Object.fromEntries([...linkInputs].map(([type, input]) => [type, input.value.trim()]));
     return values;
   }
   const target = () => loaded && current ? taskEditTarget(loaded.document, current) : null;
+  const session = () => loaded?.document.sessions?.find(item => item.id === sessionContext?.sessionId);
   function savedForm() {
     const details = taskDetails(target());
     return canEditLinks() ? { ...details, links: taskLinkValues(loaded.document, target()) } : details;
   }
-  const pending = () => Boolean(loaded && (blocked || JSON.stringify(readForm()) !== JSON.stringify(postponing() ? {} : savedForm())));
+  const changed = () => JSON.stringify(readForm()) !== JSON.stringify(postponing() || inspecting() ? {} : savedForm());
+  const pending = () => Boolean(loaded && (blocked || changed()));
   function message(value = '', kind = '') { $('registry-message').textContent = value; $('registry-message').className = 'message ' + kind; $('registry-message').hidden = !value; }
   function availability() {
-    $('registry-save').disabled = isBusy() || blocked || !pending();
+    $('registry-save').disabled = isBusy() || blocked || !loaded || !changed();
+    $('registry-postpone').disabled = isBusy() || blocked;
+    $('registry-return-presentation').disabled = isBusy() || blocked;
     $('registry-reload').disabled = isBusy() || !loaded;
     $('registry-close').disabled = isBusy();
     $('registry-download').disabled = isBusy() || !loaded;
-    const required = !planningOnly() && $('registry-presented').checked && !taskDetails(target()).presented;
-    taskDateFields.forEach(field => { $('registry-' + field).required = required; $('registry-' + field).disabled = isBusy() || blocked || planningOnly(); });
-    for (const id of ['registry-presented', 'registry-corrected']) $(id).disabled = isBusy() || blocked || planningOnly() || recording();
+    const disabled = isBusy() || blocked || trackingReadOnly();
+    const required = !trackingReadOnly() && $('registry-presented').checked && !taskDetails(target()).presented;
+    taskDateFields.forEach(field => { $('registry-' + field).required = required; $('registry-' + field).disabled = disabled; });
+    for (const id of ['registry-presented', 'registry-corrected']) $(id).disabled = disabled || recording();
     $('registry-postponement').disabled = isBusy() || blocked || !postponing();
     for (const input of linkInputs.values()) input.disabled = isBusy() || blocked || !canEditLinks();
   }
@@ -65,10 +77,13 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   }
   function fill() {
     const details = savedForm();
-    taskDateFields.forEach(field => { $('registry-' + field).value = details[field]; $('registry-' + field).setCustomValidity(''); });
-    $('registry-presented').checked = details.presented; $('registry-corrected').checked = details.corrected;
+    fillTracking(details);
     if (linksSection) linksSection.hidden = !canEditLinks();
     for (const [type, input] of linkInputs) input.value = details.links?.[type] ?? '';
+  }
+  function fillTracking(details) {
+    taskDateFields.forEach(field => { $('registry-' + field).value = details[field]; $('registry-' + field).setCustomValidity(''); });
+    $('registry-presented').checked = details.presented; $('registry-corrected').checked = details.corrected;
   }
   function showSessionContext() {
     const document = loaded.document;
@@ -77,15 +92,16 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     const describe = (session, date = session.date) => `${sessionDisplayLabel(document, session)} · ${formatDate(date)}`;
     const planned = document.sessions?.find(session => session.id === item.presentation?.sessionId);
     const actual = document.sessions?.find(session => session.id === item.task?.presentedSessionId);
-    const source = document.sessions?.find(session => session.id === sessionContext?.sessionId);
+    const source = session();
     const summary = [];
-    if (planned) summary.push(`Prevista en ${describe(planned)}`);
+    if (planned) summary.push(`${item.type === 'exam' ? 'Previsto' : 'Prevista'} en ${describe(planned)}`);
     else if (sessionContext || item.presentationHistory?.length) summary.push('Sin fecha prevista');
     if (schedulingExam() && source) summary.push(`Programar en ${describe(source)}`);
     else if (recording() && source) summary.push(`Registrar desde ${describe(source)}`);
-    else if (item.taskPresented && actual) summary.push(`Presentada en ${describe(actual, item.task.presentedOn)}`);
+    else if (item.taskPresented && actual) summary.push(`Presentada en ${describe(actual, isValidDate(item.task.presentedOn) ? item.task.presentedOn : actual.date)}`);
     else if ((item.type || 'task') === 'task' && item.taskPresented && item.task?.presentedOn) summary.push(`Presentada el ${formatDate(item.task.presentedOn)}`);
-    const previous = Array.isArray(item.presentationHistory) ? item.presentationHistory.at(-1) : null;
+    const history = Array.isArray(item.presentationHistory) ? item.presentationHistory : [];
+    const previous = history.findLast(entry => source && entry?.presentation?.sessionId === source.id) ?? history.at(-1);
     if (isValidDate(previous?.date)) {
       const original = document.sessions?.find(session => session.id === previous.presentation?.sessionId);
       summary.push(`Aplazada desde ${original ? describe(original, previous.date) : formatDate(previous.date)}`);
@@ -93,10 +109,14 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     $('registry-session-context').textContent = summary.join(' · ');
     $('registry-session-context').hidden = !summary.length;
     $('registry-postponement-field').hidden = !postponing();
-    $('registry-dates').hidden = planningOnly();
-    $('registry-checks').hidden = planningOnly() || recording();
+    $('registry-dates').hidden = trackingReadOnly();
+    $('registry-checks').hidden = trackingReadOnly() || recording();
+    $('registry-postpone').hidden = sessionContext?.action !== 'present';
+    $('registry-return-presentation').hidden = !postponing();
+    $('registry-save').hidden = inspecting();
     const help = schedulingExam() ? 'Confirma la sesión prevista del examen. El aviso al alumnado se registra por separado.'
       : postponing() ? '¿No se presentó en esta sesión? Elige otra fecha o déjala pendiente.'
+      : inspecting() ? 'Consulta la sesión prevista y el historial de la tarea.'
       : sessionContext?.action === 'review' && item.taskPresented ? 'Para rectificar, revisa las marcas Presentada y Corregida y guarda la ficha.'
         : sessionContext ? '' : 'Guardar tarea aplica el seguimiento y los enlaces de esta ficha.';
     $('registry-help').textContent = [help, 'Las notas pendientes de Unidad se conservan.'].filter(Boolean).join(' ');
@@ -113,7 +133,7 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   }
   function defaults() {
     if ($('registry-presented').checked && !taskDetails(target()).presented) {
-      const date = loaded?.document.sessions?.find(session => session.id === sessionContext?.sessionId)?.date;
+      const date = session()?.date;
       const values = presentationDefaults(target(), date);
       if (recording() && date) values.presentedOn = date;
       for (const field of taskDateFields) if (!$('registry-' + field).value) $('registry-' + field).value = values[field];
@@ -160,7 +180,7 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
       if ($('registry-followup')) $('registry-followup').textContent = '';
       const followup = makeExamAction(task); if (followup) $('registry-followup')?.append(followup);
       if (action) $(action === 'presented' ? 'registry-presented' : 'registry-corrected').checked = value;
-      if (recording()) {
+      if (recording() || postponing()) {
         $('registry-presented').checked = true;
         $('registry-presentedOn').value = '';
       }
@@ -184,11 +204,11 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     finally {
       setBusy(false); availability(); onStateChange();
       if (opened && canEditLinks()) linkInputs.get(focusLink)?.focus?.();
-      if (opened && sessionContext) $(schedulingExam() ? 'registry-close' : postponing() ? 'registry-postponement' : recording() ? 'registry-dueOn' : 'registry-presented').focus?.();
+      if (opened && sessionContext) $(schedulingExam() || inspecting() ? 'registry-close' : postponing() ? 'registry-postponement' : recording() ? 'registry-dueOn' : 'registry-presented').focus?.();
     }
   }
   $('registry-form').addEventListener('submit', async event => {
-    event.preventDefault(); if (!loaded || isBusy() || blocked || !pending()) return;
+    event.preventDefault(); if (!loaded || isBusy() || blocked || !changed()) return;
     for (const field of planningOnly() ? [] : taskDateFields) {
       const input = $('registry-' + field); input.setCustomValidity(input.value && !isValidDate(input.value) ? 'Indica una fecha válida.' : '');
       if (!input.reportValidity()) return;
@@ -228,6 +248,22 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   });
   $('registry-close').addEventListener('click', close);
   $('registry-dialog').addEventListener('cancel', event => { event.preventDefault(); close(); });
+  $('registry-postpone').addEventListener('click', () => {
+    if (isBusy() || blocked || sessionContext?.action !== 'present') return;
+    const date = session()?.date;
+    const baseline = presentationDefaults(target(), date);
+    if (date) baseline.presentedOn = date;
+    if (taskDateFields.some(field => $('registry-' + field).value !== baseline[field])
+      && !window.confirm('Has editado las fechas de presentación. ¿Quieres descartarlas y aplazar la tarea?')) return;
+    fillTracking({ ...baseline, presented: true, corrected: taskDetails(target()).corrected });
+    sessionContext = { ...sessionContext, action: 'postpone' };
+    showSessionContext(); availability(); onStateChange(); $('registry-postponement').focus();
+  });
+  $('registry-return-presentation').addEventListener('click', () => {
+    if (isBusy() || blocked || !postponing()) return;
+    sessionContext = { ...sessionContext, action: 'present' };
+    showSessionContext(); availability(); onStateChange(); $('registry-dueOn').focus();
+  });
   $('registry-presented').addEventListener('change', defaults);
   $('registry-postponement')?.addEventListener('change', () => { availability(); onStateChange(); });
   for (const field of [...taskDateFields.map(field => 'registry-' + field), 'registry-corrected']) $(field).addEventListener('input', () => { $(field).setCustomValidity(''); availability(); onStateChange(); });

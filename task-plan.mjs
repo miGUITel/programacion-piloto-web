@@ -23,8 +23,6 @@ export function sessionTaskItems(session, document) {
 }
 
 export function taskPresentationChoices(session, document, action) {
-  if (action === 'manage') return sessionTaskItems(session, document)
-    .filter(({ task, status }) => task.type !== 'exam' && status !== 'postponed').map(({ task }) => task);
   if (!['add', 'present'].includes(action) || excludedSession(session)) return [];
   return visiblePlanTasks(document).filter(task => task.type !== 'exam' && !task.taskPresented && !task.task?.corrected && (action === 'add'
     ? task.preparation === 'ready' && task.presentation?.sessionId !== session.id

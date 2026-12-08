@@ -11,10 +11,10 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261208-rf42">
+  <link rel="stylesheet" href="./styles.css?v=20261208-rf42-ficha">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
-  <script type="module" src="./app.mjs?v=20261208-rf42"></script>
+  <script type="module" src="./app.mjs?v=20261208-rf42-ficha"></script>
 </head>
 <body>
   <header class="app-header">
@@ -259,7 +259,12 @@
         </div>
         <p id="registry-message" class="message" role="status" hidden></p><div class="suggestions-recovery"><button id="registry-reload" type="button" class="button">Revisar GitHub</button><button id="registry-download" type="button" class="button">Descargar borrador</button></div>
       </div>
-      <footer class="suggestions-footer"><button id="registry-close" type="button" class="button">Cerrar</button><button id="registry-save" type="submit" class="button button-primary">Guardar tarea</button></footer>
+      <footer class="suggestions-footer">
+        <button id="registry-postpone" type="button" class="button" hidden>Aplazar</button>
+        <button id="registry-return-presentation" type="button" class="button" hidden>Volver a las fechas</button>
+        <button id="registry-close" type="button" class="button">Cerrar</button>
+        <button id="registry-save" type="submit" class="button button-primary">Guardar tarea</button>
+      </footer>
     </form>
   </dialog>
   <dialog id="session-task-dialog" class="suggestions-dialog" aria-labelledby="session-task-title" aria-describedby="session-task-help">
