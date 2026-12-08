@@ -30,6 +30,7 @@ export function applyTaskDetails(target, values) {
     if (values[field]) task[field] = values[field]; else delete task[field];
   }
   if (values.corrected) task.corrected = true; else delete task.corrected;
+  if (!values.presented) delete task.presentedSessionId;
   if (Object.keys(task).length) target.task = task; else delete target.task;
   if (values.presented) target.taskPresented = true; else delete target.taskPresented;
 }

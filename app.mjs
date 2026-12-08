@@ -18,12 +18,12 @@ import { sessionRowResources } from './session-resource-defaults.mjs?v=20261109-
 import { createResourceIcon, createRowResourcesUI } from './row-resources-ui.mjs?v=20261202-rf40';
 import { eventTypes, setSessionEventType, activityEventType, activityEventTypes, taskProgress, sessionTaskTargets, moduleTimeline, unitExamReminders, setExamAnnouncement } from './teaching.mjs?v=20261109-common-preparation';
 import { libraryIntegrity } from './model-v3.mjs?v=20261109-common-preparation';
-import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261128-rf44';
+import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261206-rf42';
 import { createModuleViews } from './module-views-ui.mjs?v=20261128-rf44';
 import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261109-common-preparation';
-import { hasTaskPlan, visibleSessionTasks, taskHeading } from './task-plan.mjs?v=20261109-common-preparation';
-import { createTaskPresentationUI } from './task-presentation-ui.mjs?v=20261109-common-preparation';
-import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261128-rf44';
+import { hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261206-rf42';
+import { createTaskPresentationUI, chooseSessionTask } from './task-presentation-ui.mjs?v=20261206-rf42';
+import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261206-rf42';
 import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261109-common-preparation';
 import { createModuleProfileUI } from './module-profile-ui.mjs?v=20261111-followup';
 import { renderUnitInformation, sessionInformationLines } from './unit-information.mjs?v=20261109-common-preparation';
@@ -675,12 +675,9 @@ function makeActivity(activity, sessionIndex, activityIndex) {
   bindSessionEditRow(top, () => openSessionText(sessionIndex, activityIndex));
   title.title = activity.title || 'Actividad';
   description.append(title);
-  if (type === 'task') {
-    const tasks = hasTaskPlan(draft) ? visibleSessionTasks(draft.sessions[sessionIndex], draft).filter(task => task.presentation.activityId === activity.id) : [activity];
-    tasks.forEach((task, index) => {
-      const id = `task-presented-${sessionIndex}-portion-${activityIndex}-${index}`;
-      description.append(teachingCheckbox(tasks.length > 1 ? `P ${task.code}` : 'Presentada', id, task.taskPresented === true, `Tarea presentada y abierta: ${task.title}`, checked => requestPresentation(sessionIndex, checked, activity.id, id, hasTaskPlan(draft) ? task.id : undefined), true));
-    });
+  if (type === 'task' && !hasTaskPlan(draft)) {
+    const id = `task-presented-${sessionIndex}-portion-${activityIndex}-0`;
+    description.append(teachingCheckbox('Presentada', id, activity.taskPresented === true, `Tarea presentada y abierta: ${activity.title}`, checked => requestPresentation(sessionIndex, checked, activity.id, id), true));
   }
   if (progressNames.has(activity.progress)) {
     const progress = node('span', `activity-progress progress-${activity.progress}`, progressNames.get(activity.progress));
@@ -722,6 +719,12 @@ function makeTaskNotesActions(task) {
 }
 
 function restoreTaskEditorPosition(position) {
+  if (position?.sessionControlId) {
+    window.scrollTo({ left: position.x, top: position.y, behavior: 'instant' });
+    const control = $(position.sessionControlId) ?? $(position.sessionControlId.replace(/^session-(?:present|add)-task-/, 'teaching-task-'));
+    control?.focus({ preventScroll: true });
+    return;
+  }
   const task = taskNotesUI.current();
   if (preparationUI.isOpen() && task) {
     const id = task.officialTaskId || task.registryTaskId || task.activityId || task.sessionId;
@@ -748,19 +751,19 @@ function teachingCheckbox(label, id, selected, help, change, controlled = false)
   return wrapper;
 }
 
-function requestPresentation(sessionIndex, value, activityId, focusId, officialTaskId) {
+function requestPresentation(sessionIndex, value, activityId, focusId) {
   if (busy || !draft || $('editor').open || presentationUI.isOpen()) return;
   const session = draft.sessions[sessionIndex];
   if (!value) {
     changeTeaching(() => {
-      const targets = sessionTaskTargets(session, draft).filter(target => officialTaskId ? target.id === officialTaskId : !activityId || target.id === activityId || target.presentation?.activityId === activityId || target === session);
+      const targets = sessionTaskTargets(session, draft).filter(target => !activityId || target.id === activityId || target === session);
       targets.forEach(target => { delete target.taskPresented; });
     }, focusId);
     return;
   }
   // Repaint the native checkbox from the unchanged model before opening the modal.
   renderSessions();
-  const targets = presentationTargets(session, activityId, draft).filter(task => !officialTaskId || task.id === officialTaskId);
+  const targets = presentationTargets(session, activityId, draft);
   presentationUI.open({ path: activeEntry.path, sessionId: session.id, focusId }, targets, session);
   updateSaveState();
 }
@@ -769,12 +772,76 @@ async function presentTask(task, value) {
   await registryUI.open(task, 'presented', value);
 }
 
+function officialTaskRow(task) {
+  return { entry: activeEntry, officialTaskId: task.id, type: task.type || 'task', code: task.code, title: task.title };
+}
+
+function openSessionTask(task, session, action, focusId) {
+  return registryUI.openSession(officialTaskRow(task), { action, sessionId: session.id, focusId });
+}
+
+function requestSessionTask(session, action, focusId) {
+  if (busy || !draft || document.querySelector('dialog[open]')) return;
+  const tasks = taskPresentationChoices(session, draft, action);
+  const manage = action === 'manage';
+  const add = action === 'add';
+  if (!add && tasks.length === 1) {
+    const task = tasks[0];
+    const next = manage ? (task.taskPresented || task.task?.corrected ? 'review' : 'postpone') : 'present';
+    void openSessionTask(task, session, next, focusId);
+    return;
+  }
+  chooseSessionTask({ tasks, focusId,
+    title: manage ? 'Aplazar o revisar una tarea' : 'Presentar una tarea de la UT',
+    help: tasks.length ? manage ? 'Elige la tarea que quieres aplazar o revisar.' : 'Elige la tarea para registrar que se presentó en esta sesión.'
+      : add ? 'Esta UT no tiene otra tarea preparada pendiente de presentar.' : 'No hay tareas disponibles para esta acción en la sesión.',
+    onChoose(task) {
+      const next = manage ? (task.taskPresented || task.task?.corrected ? 'review' : 'postpone') : action;
+      return openSessionTask(task, session, next, focusId);
+    },
+  });
+}
+
+function makeSessionTaskCodes(session) {
+  const codes = node('span', 'session-task-codes');
+  for (const { task, status } of sessionTaskItems(session, draft)) {
+    const type = task.type === 'exam' ? 'Examen' : 'Tarea';
+    const confirmedWithoutSession = type === 'Tarea' && status === 'planned' && task.taskPresented === true && !task.task?.presentedSessionId;
+    const state = status === 'presented' || confirmedWithoutSession ? ' · Presentada' : status === 'postponed' ? ' · Aplazada' : '';
+    const label = `${type} ${task.code || 'Sin código'}`;
+    const badge = node('span', `session-task-code is-${task.type === 'exam' ? 'exam' : 'task'} is-${status}`,
+      status === 'presented' ? `${label} ✓` : label + state);
+    badge.title = `${label} · ${task.title}${state}${confirmedWithoutSession ? ' · Sesión real sin vincular' : ''}`;
+    badge.setAttribute('aria-label', badge.title);
+    codes.append(badge);
+  }
+  return codes;
+}
+
 function makeTeachingControls(session, sessionIndex) {
   const controls = node('div', 'teaching-controls');
   controls.setAttribute('role', 'group'); controls.setAttribute('aria-label', `Tareas y examen de la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`);
   const selected = eventTypes(session, draft);
-  for (const [type, label] of [['task', 'Tarea'], ['exam', 'Examen']]) {
-    controls.append(teachingCheckbox(label, `teaching-${type}-${sessionIndex}`, selected.includes(type), `${label} en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => setSessionEventType(session, type, checked, draft)));
+  const official = hasTaskPlan(draft);
+  const taskId = `teaching-task-${sessionIndex}`;
+  const registered = official && taskPresentationChoices(session, draft, 'manage').length > 0;
+  if (official) {
+    controls.append(teachingCheckbox('Tarea', taskId, registered, registered ? 'Aplazar o revisar una tarea de esta sesión' : 'Presentar una tarea preparada de esta UT', checked => {
+      $(taskId).checked = registered;
+      requestSessionTask(session, checked ? 'add' : 'manage', taskId);
+    }, true));
+    controls.querySelector('input').disabled = busy || (excludedSession(session) && !registered);
+  } else {
+    controls.append(teachingCheckbox('Tarea', taskId, selected.includes('task'), `Tarea en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => setSessionEventType(session, 'task', checked, draft)));
+  }
+  controls.append(teachingCheckbox('Examen', `teaching-exam-${sessionIndex}`, selected.includes('exam'), `Examen en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => setSessionEventType(session, 'exam', checked, draft)));
+  if (registered && taskPresentationChoices(session, draft, 'add').length) {
+    const add = node('button', 'teaching-reset session-add-task', '+');
+    add.id = `session-add-task-${sessionIndex}`;
+    add.type = 'button'; add.disabled = busy;
+    add.title = 'Presentar otra tarea de esta UT'; add.setAttribute('aria-label', add.title);
+    add.addEventListener('click', () => requestSessionTask(session, 'add', add.id));
+    controls.append(add);
   }
   if (Object.hasOwn(session, 'eventTypes')) {
     const reset = node('button', 'teaching-reset', '↶'); reset.type = 'button';
@@ -782,8 +849,17 @@ function makeTeachingControls(session, sessionIndex) {
     reset.addEventListener('click', () => changeTeaching(() => { delete session.eventTypes; }, `teaching-task-${sessionIndex}`));
     controls.append(reset);
   }
-  const progress = taskProgress(session, draft);
-  if (selected.includes('task') && progress.total) {
+  const available = official && taskPresentationChoices(session, draft, 'present').length;
+  if (available) {
+    const present = node('button', 'teaching-reset session-present-task', 'Presentar');
+    present.id = `session-present-task-${sessionIndex}`;
+    present.type = 'button'; present.disabled = busy;
+    present.setAttribute('aria-label', 'Presentar una tarea prevista de esta sesión');
+    present.addEventListener('click', () => requestSessionTask(session, 'present', present.id));
+    controls.append(present);
+  }
+  if (!official && selected.includes('task')) {
+    const progress = taskProgress(session, draft);
     const id = `task-presented-${sessionIndex}`;
     const control = teachingCheckbox(progress.total === 1 ? 'Presentada' : `Presentadas ${progress.presented}/${progress.total}`, id, progress.presented === progress.total, `Todas las tareas presentadas y abiertas para trabajar en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => requestPresentation(sessionIndex, checked, undefined, id), true);
     control.querySelector('input').indeterminate = progress.presented > 0 && progress.presented < progress.total;
@@ -881,7 +957,10 @@ function makeSession(session, sessionIndex, heading) {
   bindSessionEditRow(top, () => openSessionText(sessionIndex, 0));
   title.title = first?.title || 'Sesión';
   title.tabIndex = -1;
-  description.append(title, makeTeachingControls(session, sessionIndex));
+  const codes = makeSessionTaskCodes(session);
+  description.append(title);
+  if (codes.childElementCount) description.append(codes);
+  description.append(makeTeachingControls(session, sessionIndex));
   const notice = text(session.importantNotice).trim();
   if (notice) {
     const button = node('button', 'session-important-notice', `Aviso: ${notice}`);
@@ -1662,7 +1741,10 @@ const registryUI = createTaskRegistryUI({ isBusy: () => busy, setBusy, onStateCh
       message('workspace-message', 'Revisa la versión de esta unidad antes de guardar. Sus notas pendientes se conservan; puedes descargar el borrador.', 'warning');
     }
   },
-  capturePosition: () => moduleViews.capturePosition(), restorePosition: restoreTaskEditorPosition,
+  capturePosition: origin => origin?.focusId
+    ? { x: window.scrollX, y: window.scrollY, sessionControlId: origin.focusId }
+    : moduleViews.capturePosition(),
+  restorePosition: restoreTaskEditorPosition,
   onChange(content, kind) {
     const position = moduleViews.capturePosition();
     if (draft) renderSessions();

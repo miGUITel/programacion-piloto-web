@@ -46,3 +46,45 @@ export function createTaskPresentationUI({ onConfirm, onClose }) {
     }
   };
 }
+
+export function chooseSessionTask({ title, help, tasks, focusId, onChoose }) {
+  const dialog = $('session-task-dialog');
+  const form = $('session-task-form');
+  const select = $('session-task-select');
+  const cancel = $('session-task-cancel');
+  $('session-task-title').textContent = title;
+  $('session-task-help').textContent = help;
+  $('session-task-choice').hidden = !tasks.length;
+  select.disabled = !tasks.length;
+  $('session-task-continue').hidden = !tasks.length;
+  cancel.textContent = tasks.length ? 'Cancelar' : 'Cerrar';
+  const empty = document.createElement('option');
+  empty.value = '';
+  empty.textContent = 'Elige una tarea';
+  select.replaceChildren(empty);
+  for (const task of tasks) {
+    const option = document.createElement('option');
+    option.value = task.id;
+    option.textContent = `${task.code || 'Sin código'} · ${task.title}`;
+    select.append(option);
+  }
+  if (tasks.length === 1) select.value = tasks[0].id;
+  function close() {
+    dialog.close();
+    form.onsubmit = null;
+    cancel.onclick = null;
+    dialog.oncancel = null;
+    $(focusId)?.focus({ preventScroll: true });
+  }
+  cancel.onclick = close;
+  dialog.oncancel = event => { event.preventDefault(); close(); };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const task = tasks.find(item => item.id === select.value);
+    if (!task) return;
+    close();
+    void onChoose(task);
+  };
+  dialog.showModal();
+  (tasks.length ? select : cancel).focus();
+}

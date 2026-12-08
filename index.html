@@ -11,10 +11,10 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261202-rf40">
+  <link rel="stylesheet" href="./styles.css?v=20261206-rf42">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
-  <script type="module" src="./app.mjs?v=20261202-rf36"></script>
+  <script type="module" src="./app.mjs?v=20261206-rf42"></script>
 </head>
 <body>
   <header class="app-header">
@@ -246,9 +246,11 @@
     <form id="registry-form" class="suggestions-form">
       <header class="suggestions-header"><h2 id="registry-title"></h2></header>
       <div id="registry-followup"></div>
-      <div class="suggestions-content"><p class="field-help">Guardar tarea aplica el seguimiento y los enlaces de esta ficha. Las notas pendientes de Unidad se conservan.</p>
-        <div class="task-date-inputs"><label>Presentada<input id="registry-presentedOn" type="date"></label><label>Entrega<input id="registry-dueOn" type="date"></label><label>Corregir<input id="registry-correctBy" type="date"></label></div>
-        <div class="task-editor-checks"><label><input id="registry-presented" type="checkbox">Presentada</label><label><input id="registry-corrected" type="checkbox">Corregida</label></div>
+      <div class="suggestions-content"><p id="registry-session-context" class="scope-note" hidden></p>
+        <p id="registry-help" class="field-help">Las notas pendientes de Unidad se conservan.</p>
+        <label id="registry-postponement-field" hidden>Nueva sesión<select id="registry-postponement" required></select></label>
+        <div id="registry-dates" class="task-date-inputs"><label>Presentada<input id="registry-presentedOn" type="date"></label><label>Entrega<input id="registry-dueOn" type="date"></label><label>Corregir<input id="registry-correctBy" type="date"></label></div>
+        <div id="registry-checks" class="task-editor-checks"><label><input id="registry-presented" type="checkbox">Presentada</label><label><input id="registry-corrected" type="checkbox">Corregida</label></div>
         <div id="registry-links" hidden>
           <label for="registry-link-assignment">Enlace al enunciado</label>
           <input id="registry-link-assignment" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
@@ -258,6 +260,13 @@
         <p id="registry-message" class="message" role="status" hidden></p><div class="suggestions-recovery"><button id="registry-reload" type="button" class="button">Revisar GitHub</button><button id="registry-download" type="button" class="button">Descargar borrador</button></div>
       </div>
       <footer class="suggestions-footer"><button id="registry-close" type="button" class="button">Cerrar</button><button id="registry-save" type="submit" class="button button-primary">Guardar tarea</button></footer>
+    </form>
+  </dialog>
+  <dialog id="session-task-dialog" class="suggestions-dialog" aria-labelledby="session-task-title" aria-describedby="session-task-help">
+    <form id="session-task-form" class="suggestions-form">
+      <header class="suggestions-header"><h2 id="session-task-title"></h2></header>
+      <div class="suggestions-content"><p id="session-task-help" class="field-help"></p><label id="session-task-choice">Tarea<select id="session-task-select" required></select></label></div>
+      <footer class="suggestions-footer"><button id="session-task-cancel" type="button" class="button">Cancelar</button><button id="session-task-continue" type="submit" class="button button-primary">Continuar</button></footer>
     </form>
   </dialog>
   <dialog id="presentation-dialog" class="suggestions-dialog" aria-labelledby="presentation-title">

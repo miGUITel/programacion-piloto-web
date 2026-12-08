@@ -723,6 +723,11 @@ textarea{resize:vertical;line-height:1.6}
 .workspace .teaching-check{display:inline-flex;align-items:center;gap:3px;margin:0;min-height:16px;font-size:10px;font-weight:500;color:#4d665f;line-height:1.3;cursor:pointer;white-space:nowrap}
 .workspace .teaching-check input{width:13px;height:13px;min-height:0;padding:0;margin:0;accent-color:#087b73;flex-shrink:0}
 .workspace .teaching-reset{border:1px solid #b7c9bf;border-radius:3px;padding:0 4px;min-height:18px;color:var(--teal);background:#fffefa;font-size:11px;line-height:1.2}
+.workspace .session-task-codes{display:flex;flex-wrap:wrap;gap:3px 4px;margin-top:3px}
+.workspace .session-task-code{display:inline-block;max-width:100%;padding:1px 5px;border:1px solid #a6c5e1;border-radius:4px;background:#e4f0ff;color:#184d79;font-size:11px;font-weight:650;overflow-wrap:anywhere}
+.workspace .session-task-code.is-exam{border-color:#e4b580;background:#fff0df;color:#874608}
+.workspace .session-task-code.is-postponed{border-color:#b9c9cf;background:#f0f3f4;color:#485d67}
+.workspace .session-add-task{min-width:20px}
 .workspace .activity.activity-task .activity-top{background:#dcecff}
 .workspace .activity.activity-exam .activity-top{background:#ffe1c2}
 .workspace .session-task .teaching-check:has(input[id^="teaching-task-"]:checked){color:#14518c;font-weight:650}
@@ -738,6 +743,8 @@ textarea{resize:vertical;line-height:1.6}
   .workspace .teaching-check{min-height:36px;font-size:13px;gap:5px}
   .workspace .teaching-check input{width:20px;height:20px;min-height:0}
   .workspace .teaching-reset{min-width:36px;min-height:36px;font-size:16px}
+  .workspace .session-task-code{font-size:12px}
+  .workspace .session-present-task{font-size:13px}
   .workspace .exam-reminder{flex-wrap:wrap;padding:8px 10px;font-size:13px;gap:7px}
   .exam-reminder-text{gap:4px}
   .exam-reminder-text strong{font-size:13px}
