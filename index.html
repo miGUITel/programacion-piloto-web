@@ -11,10 +11,10 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261206-rf42">
+  <link rel="stylesheet" href="./styles.css?v=20261208-rf42">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
-  <script type="module" src="./app.mjs?v=20261206-rf42"></script>
+  <script type="module" src="./app.mjs?v=20261208-rf42"></script>
 </head>
 <body>
   <header class="app-header">
@@ -265,7 +265,11 @@
   <dialog id="session-task-dialog" class="suggestions-dialog" aria-labelledby="session-task-title" aria-describedby="session-task-help">
     <form id="session-task-form" class="suggestions-form">
       <header class="suggestions-header"><h2 id="session-task-title"></h2></header>
-      <div class="suggestions-content"><p id="session-task-help" class="field-help"></p><label id="session-task-choice">Tarea<select id="session-task-select" required></select></label></div>
+      <div class="suggestions-content">
+        <p id="session-task-help" class="field-help"></p>
+        <label id="session-task-choice"><span id="session-task-label">Tarea</span><select id="session-task-select" required></select></label>
+        <div id="session-task-actions" class="suggestions-recovery" hidden></div>
+      </div>
       <footer class="suggestions-footer"><button id="session-task-cancel" type="button" class="button">Cancelar</button><button id="session-task-continue" type="submit" class="button button-primary">Continuar</button></footer>
     </form>
   </dialog>

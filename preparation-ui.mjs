@@ -7,6 +7,7 @@ import { removalImpact, removalWarning, taskLinks } from './preparation-links.mj
 import { savePreparationWithLinks } from './preparation-save.mjs?v=20261109-common-preparation';
 import { isCommonTeachingResource } from './resources.mjs?v=20261109-common-preparation';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
+import { canScheduleExam } from './task-plan.mjs?v=20261208-rf42';
 const $ = id => document.getElementById(id);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const el = (tag, css = '', text) => { const item = document.createElement(tag); item.className = css; if (text !== undefined) item.textContent = text; return item; };
@@ -69,9 +70,10 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     $('preparation-new-exam-part').value = ''; $('preparation-new-exam-part-label').hidden = true;
     $('preparation-new-message').textContent = '';
   }
-  function editNewTask(type) {
+  function editNewTask(type, sessionId = '') {
     if (isBusy() || blocked || unfinishedTask()) return;
     resetNewTask(); $('preparation-new-type').value = type; $('preparation-task-editor').hidden = false;
+    $('preparation-new-session').value = sessionId;
     $('preparation-new-exam-part-label').hidden = type !== 'exam';
     $('preparation-task-editor').scrollIntoView({ block: 'nearest', behavior: 'instant' });
     $('preparation-new-code').focus(); availability();
@@ -214,9 +216,9 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     for (const session of loaded.document.sessions) { const option = el('option', '', `S${session.number} · ${session.date} · ${session.activities[0]?.title || 'Sesión'}`); option.value = session.id; select.append(option); }
     preview();
   }
-  async function open(target, { reloading = false, taskId } = {}) {
+  async function open(target, { reloading = false, taskId, examSessionId, focusId } = {}) {
     if (isBusy() || (!reloading && ($('preparation-dialog').open || !canOpen()))) return;
-    if (!reloading) position = { x: window.scrollX, y: window.scrollY, focus: document.activeElement };
+    if (!reloading) position = { x: window.scrollX, y: window.scrollY, focus: document.activeElement, focusId, examSessionId };
     setBusy(true);
     try {
       const candidate = unitStore(target), result = await candidate.load();
@@ -233,12 +235,25 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       [...$('preparation-task-lists').querySelectorAll('[data-preparation-task-id]')]
         .find(input => input.dataset.preparationTaskId === taskId)?.focus();
     }
+    if (examSessionId && $('preparation-dialog').open && !blocked) {
+      const active = getActive();
+      const current = active?.path === entry.path ? active.draft : loaded.document;
+      if (!canScheduleExam(current.sessions.find(session => session.id === examSessionId))) {
+        message('Elige una sesión vigente por impartir para programar un examen.', 'warning');
+        return;
+      }
+      const issue = taskAdditionIssue(loaded.document) || additionIssue(entry);
+      if (issue) message(issue, 'warning');
+      else editNewTask('exam', examSessionId);
+      onStateChange();
+    }
   }
   function clear() { loaded = null; entry = null; values = null; sourceStore = null; blocked = false; resetNewTask(); $('preparation-dialog').close(); $('preparation-fields').replaceChildren(); $('preparation-title').textContent = ''; $('preparation-result').textContent = ''; $('preparation-detail').textContent = ''; message(); }
   function close() {
     if (isBusy() || (pending() && !window.confirm('Hay cambios de preparación sin guardar. ¿Descartarlos y cerrar?'))) return;
     clear(); onStateChange(); render();
-    position?.focus?.isConnected && position.focus.focus({ preventScroll: true });
+    const focus = position?.focus?.isConnected ? position.focus : position?.focusId && $(position.focusId);
+    focus?.focus({ preventScroll: true });
     if (position) window.scrollTo({ left: position.x, top: position.y, behavior: 'instant' }); position = null;
   }
   $('preparation-form').addEventListener('submit', async event => {
@@ -246,8 +261,16 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     let confirmed = false;
     setBusy(true);
     try {
+      const active = getActive();
+      const sessions = active?.path === entry.path ? active.draft.sessions : loaded.document.sessions;
+      for (const addition of values.additions) {
+        if (position?.examSessionId && addition.type === 'exam' && addition.presentation
+          && !canScheduleExam(sessions.find(session => session.id === addition.presentation.sessionId))) {
+          throw new PreparationError('PREPARATION_LOCAL_CONFLICT', 'La sesión seleccionada para el nuevo examen ya no está disponible. Conserva el borrador y revisa la unidad.');
+        }
+      }
       for (const id of values.removals) { const issue = removalIssue(entry, id); if (issue) throw new PreparationError('PREPARATION_LOCAL_CONFLICT', issue); }
-      const saved = await savePreparationWithLinks({loaded,entry,values,active:getActive(),records:records(),confirmations,store:sourceStore,unitStore});
+      const saved = await savePreparationWithLinks({loaded,entry,values,active,records:records(),confirmations,store:sourceStore,unitStore});
       const {prepared,result} = saved;
       for (const item of saved.related) onSaved(item.entry,item.result,item.prepared);
       onSaved(entry, result, prepared); loaded = result; blocked = false; fill();
@@ -271,6 +294,11 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       const issue = additionIssue(entry); if (issue) throw new Error(issue);
       const snapshot = preparationSnapshot(loaded.document, values);
       const task = createPreparationTask(snapshot, newTaskInput(), `${entry.unitId}-item-${crypto.randomUUID()}`);
+      if (position?.examSessionId && task.type === 'exam' && task.presentation) {
+        if (!canScheduleExam(snapshot.sessions.find(session => session.id === task.presentation.sessionId))) {
+          throw new Error('Elige una sesión vigente por impartir para programar este examen.');
+        }
+      }
       values.additions.push(task);
       const key = task.type === 'exam' ? 'exam' : 'tasks';
       if (values.materials[key] === 'No aplica') values.materials[key] = 'Sin mirar';

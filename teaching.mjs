@@ -1,5 +1,5 @@
 /** Teaching flags are independent of delivery, activity progress and preparation. */
-import { hasTaskPlan, plannedSessionTasks, visibleSessionTasks } from './task-plan.mjs?v=20261109-common-preparation';
+import { hasTaskPlan, plannedSessionTasks, visibleSessionTasks } from './task-plan.mjs?v=20261208-rf42';
 const types = ['task', 'exam'];
 const excluded = new Set(['Cancelada', 'Reprogramada']);
 
@@ -98,13 +98,12 @@ export function moduleTimeline(records, moduleCode) {
   if (errors.length) return { sessions, exams: [], errors };
   const exams = [];
   sessions.forEach((group, index) => {
-    const candidates = group.sources.filter(source => eventTypes(source.session, source.document).includes('exam'))
-      .sort((a, b) => a.entry.path.localeCompare(b.entry.path) || a.sessionIndex - b.sessionIndex);
-    if (!candidates.length) return;
+    const sources = [...group.sources].sort((a, b) => a.entry.path.localeCompare(b.entry.path) || a.sessionIndex - b.sessionIndex);
+    const official = sources.flatMap(source => plannedSessionTasks(source.session, source.document)
+      .filter(task => task.type === 'exam').map(task => ({ source, task })));
+    const legacy = sources.find(source => eventTypes(source.session, source.document).includes('exam'));
+    const targets = official.length ? official : legacy ? [{ source: legacy }] : [];
     const dueIndex = Math.max(0, index - 3);
-    const official = candidates.flatMap(source => source.document.schemaVersion === 3
-      ? plannedSessionTasks(source.session, source.document).filter(task => task.type === 'exam').map(task => ({ source, task })) : []);
-    const targets = official.length ? official : [{ source: candidates[0] }];
     for (const { source, task } of targets) {
       const previous = task ? task.announcement?.examDate : source.session.examAnnouncedFor;
       exams.push({
@@ -119,7 +118,7 @@ export function moduleTimeline(records, moduleCode) {
 
 export function setExamAnnouncement(document, exam, enabled) {
   const session = document.sessions.find(session => session.id === (exam.sessionId || exam.id));
-  if (!session || session.date !== exam.date || excluded.has(session.state) || !eventTypes(session, document).includes('exam')) return false;
+  if (!session || session.date !== exam.date || excluded.has(session.state)) return false;
   if (exam.officialTaskId) {
     const task = document.tasks?.find(task => task.id === exam.officialTaskId && task.type === 'exam' && task.presentation?.sessionId === session.id);
     if (!task) return false;
@@ -129,6 +128,7 @@ export function setExamAnnouncement(document, exam, enabled) {
       if (Object.keys(metadata).length) task.announcement = metadata; else delete task.announcement;
     }
   } else {
+    if (!eventTypes(session, document).includes('exam')) return false;
     if (enabled) session.examAnnouncedFor = session.date; else delete session.examAnnouncedFor;
   }
   return true;

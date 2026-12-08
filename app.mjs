@@ -16,21 +16,21 @@ import { createGeneralNotesUI } from './general-notes-ui.mjs?v=20261109-common-p
 import { orderedUnits, unitLabel, madridToday, presentationPeriods, compactSessionHeaders, globalSessionExpansion, calendarCurrentUnits } from './unit-tools.mjs?v=20261109-common-preparation';
 import { sessionRowResources } from './session-resource-defaults.mjs?v=20261109-common-preparation';
 import { createResourceIcon, createRowResourcesUI } from './row-resources-ui.mjs?v=20261202-rf40';
-import { eventTypes, setSessionEventType, activityEventType, activityEventTypes, taskProgress, sessionTaskTargets, moduleTimeline, unitExamReminders, setExamAnnouncement } from './teaching.mjs?v=20261109-common-preparation';
+import { eventTypes, setSessionEventType, activityEventType, activityEventTypes, taskProgress, sessionTaskTargets, moduleTimeline, unitExamReminders, setExamAnnouncement } from './teaching.mjs?v=20261208-rf42';
 import { libraryIntegrity } from './model-v3.mjs?v=20261109-common-preparation';
 import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261206-rf42';
 import { createModuleViews } from './module-views-ui.mjs?v=20261128-rf44';
 import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261109-common-preparation';
-import { hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261206-rf42';
-import { createTaskPresentationUI, chooseSessionTask } from './task-presentation-ui.mjs?v=20261206-rf42';
-import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261206-rf42';
+import { canScheduleExam, examSchedulingChoices, hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261208-rf42';
+import { createTaskPresentationUI, chooseSessionItem } from './task-presentation-ui.mjs?v=20261208-rf42';
+import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261208-rf42';
 import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261109-common-preparation';
 import { createModuleProfileUI } from './module-profile-ui.mjs?v=20261111-followup';
 import { renderUnitInformation, sessionInformationLines } from './unit-information.mjs?v=20261109-common-preparation';
 import { createUnitCurriculumUI } from './unit-curriculum-ui.mjs?v=20261111-followup';
 import { followupCurriculum, unitFollowupAlerts } from './student-followup.mjs?v=20261113-followup';
 import { createStudentFollowupUI } from './student-followup-ui.mjs?v=20261113-ra-overview';
-import { createPreparationUI } from './preparation-ui.mjs?v=20261202-rf36';
+import { createPreparationUI } from './preparation-ui.mjs?v=20261208-rf42';
 import { createSessionEditorUI, bindSessionEditRow } from './session-editor-ui.mjs?v=20261109-common-preparation';
 
 const $ = (id) => document.getElementById(id);
@@ -721,7 +721,8 @@ function makeTaskNotesActions(task) {
 function restoreTaskEditorPosition(position) {
   if (position?.sessionControlId) {
     window.scrollTo({ left: position.x, top: position.y, behavior: 'instant' });
-    const control = $(position.sessionControlId) ?? $(position.sessionControlId.replace(/^session-(?:present|add)-task-/, 'teaching-task-'));
+    const index = position.sessionControlId.split('-').at(-1);
+    const control = $(position.sessionControlId) ?? $(`session-add-item-${index}`) ?? $(`teaching-task-${index}`) ?? $(`session-text-open-${index}-0`);
     control?.focus({ preventScroll: true });
     return;
   }
@@ -791,7 +792,7 @@ function requestSessionTask(session, action, focusId) {
     void openSessionTask(task, session, next, focusId);
     return;
   }
-  chooseSessionTask({ tasks, focusId,
+  chooseSessionItem({ tasks, focusId,
     title: manage ? 'Aplazar o revisar una tarea' : 'Presentar una tarea de la UT',
     help: tasks.length ? manage ? 'Elige la tarea que quieres aplazar o revisar.' : 'Elige la tarea para registrar que se presentó en esta sesión.'
       : add ? 'Esta UT no tiene otra tarea preparada pendiente de presentar.' : 'No hay tareas disponibles para esta acción en la sesión.',
@@ -802,51 +803,82 @@ function requestSessionTask(session, action, focusId) {
   });
 }
 
-function makeSessionTaskCodes(session) {
+function requestSessionExam(session, focusId) {
+  if (!canScheduleExam(session)) return;
+  const exams = examSchedulingChoices(session, draft);
+  chooseSessionItem({ tasks: exams, itemLabel: 'Examen', focusId,
+    title: 'Programar examen', help: exams.length ? 'Elige un examen sin sesión asignada.' : 'Esta UT no tiene exámenes disponibles sin sesión asignada.',
+    actions: [{ label: 'Crear examen en Preparación', run: () => preparationUI.open(activeEntry, { examSessionId: session.id, focusId }) }],
+    onChoose: exam => openSessionTask(exam, session, 'schedule-exam', focusId),
+  });
+}
+
+function requestSessionItem(session, focusId) {
+  if (busy || !draft || document.querySelector('dialog[open]')) return;
+  const actions = [];
+  if (!excludedSession(session)) {
+    actions.push({ label: 'Presentar tarea', run: () => requestSessionTask(session, 'add', focusId) });
+  }
+  if (canScheduleExam(session)) actions.push({ label: 'Programar examen', run: () => requestSessionExam(session, focusId) });
+  if (actions.length) chooseSessionItem({ title: `${sessionDisplayLabel(draft, session, moduleRecords())} · Tarea o examen`, actions, focusId });
+}
+
+function makeSessionTaskCodes(items) {
   const codes = node('span', 'session-task-codes');
-  for (const { task, status } of sessionTaskItems(session, draft)) {
+  for (const { task, status } of items) {
     const type = task.type === 'exam' ? 'Examen' : 'Tarea';
     const confirmedWithoutSession = type === 'Tarea' && status === 'planned' && task.taskPresented === true && !task.task?.presentedSessionId;
+    const plannedExam = type === 'Examen' && status === 'planned';
     const state = status === 'presented' || confirmedWithoutSession ? ' · Presentada' : status === 'postponed' ? ' · Aplazada' : '';
     const label = `${type} ${task.code || 'Sin código'}`;
     const badge = node('span', `session-task-code is-${task.type === 'exam' ? 'exam' : 'task'} is-${status}`,
-      status === 'presented' ? `${label} ✓` : label + state);
-    badge.title = `${label} · ${task.title}${state}${confirmedWithoutSession ? ' · Sesión real sin vincular' : ''}`;
+      plannedExam || status === 'presented' ? `${label} ✓` : label + state);
+    badge.title = `${label} · ${task.title}${plannedExam ? ' · Previsto' : state}${confirmedWithoutSession ? ' · Sesión real sin vincular' : ''}`;
     badge.setAttribute('aria-label', badge.title);
     codes.append(badge);
   }
   return codes;
 }
 
-function makeTeachingControls(session, sessionIndex) {
+function makeTeachingControls(session, sessionIndex, examInHeader) {
   const controls = node('div', 'teaching-controls');
   controls.setAttribute('role', 'group'); controls.setAttribute('aria-label', `Tareas y examen de la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`);
   const selected = eventTypes(session, draft);
   const official = hasTaskPlan(draft);
   const taskId = `teaching-task-${sessionIndex}`;
-  const registered = official && taskPresentationChoices(session, draft, 'manage').length > 0;
-  if (official) {
-    controls.append(teachingCheckbox('Tarea', taskId, registered, registered ? 'Aplazar o revisar una tarea de esta sesión' : 'Presentar una tarea preparada de esta UT', checked => {
-      $(taskId).checked = registered;
-      requestSessionTask(session, checked ? 'add' : 'manage', taskId);
+  const hasTask = official ? taskPresentationChoices(session, draft, 'manage').length > 0 : selected.includes('task');
+  const sessionExams = teachingTimeline.exams.filter(exam => exam.sessionId === session.id);
+  const hasExam = examInHeader || selected.includes('exam') || sessionExams.length > 0;
+  if (official && hasTask) {
+    controls.append(teachingCheckbox('Tarea', taskId, true, 'Aplazar o revisar una tarea de esta sesión', () => {
+      $(taskId).checked = true;
+      requestSessionTask(session, 'manage', taskId);
     }, true));
-    controls.querySelector('input').disabled = busy || (excludedSession(session) && !registered);
-  } else {
-    controls.append(teachingCheckbox('Tarea', taskId, selected.includes('task'), `Tarea en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => setSessionEventType(session, 'task', checked, draft)));
+  } else if (hasTask) {
+    controls.append(teachingCheckbox('Tarea', taskId, true, `Tarea en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => setSessionEventType(session, 'task', checked, draft)));
   }
-  controls.append(teachingCheckbox('Examen', `teaching-exam-${sessionIndex}`, selected.includes('exam'), `Examen en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => setSessionEventType(session, 'exam', checked, draft)));
-  if (registered && taskPresentationChoices(session, draft, 'add').length) {
-    const add = node('button', 'teaching-reset session-add-task', '+');
-    add.id = `session-add-task-${sessionIndex}`;
+  if (hasExam && !examInHeader) {
+    const exam = node('span', 'teaching-confirmed session-exam-planned', 'Examen ✓');
+    exam.title = 'Examen previsto en esta sesión';
+    controls.append(exam);
+  }
+  const empty = !hasTask && !hasExam;
+  const canAddTask = taskPresentationChoices(session, draft, 'add').length > 0;
+  const canAddExam = examSchedulingChoices(session, draft).length > 0;
+  if (!excludedSession(session) && (empty || canAddTask || canAddExam)) {
+    const add = node('button', 'teaching-reset session-add-item', '+');
+    add.id = `session-add-item-${sessionIndex}`;
     add.type = 'button'; add.disabled = busy;
-    add.title = 'Presentar otra tarea de esta UT'; add.setAttribute('aria-label', add.title);
-    add.addEventListener('click', () => requestSessionTask(session, 'add', add.id));
+    add.title = 'Añadir tarea o examen a esta sesión';
+    add.setAttribute('aria-label', add.title);
+    add.setAttribute('aria-haspopup', 'dialog');
+    add.addEventListener('click', () => requestSessionItem(session, add.id));
     controls.append(add);
   }
-  if (Object.hasOwn(session, 'eventTypes')) {
+  if (Object.hasOwn(session, 'eventTypes') && (hasTask || hasExam)) {
     const reset = node('button', 'teaching-reset', '↶'); reset.type = 'button';
     reset.title = 'Volver a las marcas automáticas de la planificación'; reset.setAttribute('aria-label', `Restablecer marcas previstas de la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`);
-    reset.addEventListener('click', () => changeTeaching(() => { delete session.eventTypes; }, `teaching-task-${sessionIndex}`));
+    reset.addEventListener('click', () => changeTeaching(() => { delete session.eventTypes; }, hasTask ? taskId : `session-text-open-${sessionIndex}-0`));
     controls.append(reset);
   }
   const available = official && taskPresentationChoices(session, draft, 'present').length;
@@ -858,18 +890,18 @@ function makeTeachingControls(session, sessionIndex) {
     present.addEventListener('click', () => requestSessionTask(session, 'present', present.id));
     controls.append(present);
   }
-  if (!official && selected.includes('task')) {
+  if (!official && hasTask) {
     const progress = taskProgress(session, draft);
     const id = `task-presented-${sessionIndex}`;
     const control = teachingCheckbox(progress.total === 1 ? 'Presentada' : `Presentadas ${progress.presented}/${progress.total}`, id, progress.presented === progress.total, `Todas las tareas presentadas y abiertas para trabajar en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => requestPresentation(sessionIndex, checked, undefined, id), true);
     control.querySelector('input').indeterminate = progress.presented > 0 && progress.presented < progress.total;
     controls.append(control);
   }
-  if (selected.includes('exam')) {
-    const sessionExams = teachingTimeline.exams.filter(item => item.sessionId === session.id || item.id === session.id);
-    if (!sessionExams.length) sessionExams.push({ id: session.id, sessionId: session.id, date: session.date, source: { entry: activeEntry }, announced: session.examAnnouncedFor === session.date });
-    for (const [examIndex, exam] of sessionExams.entries()) {
-    if (exam && exam.source.entry.path !== activeEntry.path) {
+  if (!sessionExams.length && selected.includes('exam') && !excludedSession(session)) {
+    sessionExams.push({ id: session.id, sessionId: session.id, date: session.date, source: { entry: activeEntry }, announced: session.examAnnouncedFor === session.date });
+  }
+  for (const [examIndex, exam] of sessionExams.entries()) {
+    if (exam.source.entry.path !== activeEntry.path) {
       if (exam.announced) controls.append(node('span', 'teaching-confirmed', 'Avisado ✓'));
       else {
         const action = node('button', 'teaching-reset', `Avisar en ${exam.source.entry.unitCode}`);
@@ -879,7 +911,6 @@ function makeTeachingControls(session, sessionIndex) {
       }
     } else {
       controls.append(teachingCheckbox(exam.code ? `Avisado ${exam.code}` : 'Avisado', `exam-announced-${sessionIndex}${exam.officialTaskId ? '-' + examIndex : ''}`, exam.announced, `Aviso al alumnado del examen${exam.title ? ' ' + exam.title : ''} de la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}, ${dateInfo(session.date).full}`, checked => setExamAnnouncement(draft, exam, checked)));
-    }
     }
   }
   return controls;
@@ -931,6 +962,9 @@ function makeSession(session, sessionIndex, heading) {
   const isOpen = openSessions.has(session.id);
   const section = node('article', 'session');
   const types = eventTypes(session, draft);
+  const items = sessionTaskItems(session, draft);
+  const examInHeader = items.some(({ task, status }) => task.type === 'exam' && status === 'planned');
+  if (examInHeader && !types.includes('exam')) types.push('exam');
   types.forEach(type => section.classList.add('session-' + type));
   section.dataset.sessionIndex = String(sessionIndex);
   const top = node('div', 'session-top');
@@ -957,10 +991,11 @@ function makeSession(session, sessionIndex, heading) {
   bindSessionEditRow(top, () => openSessionText(sessionIndex, 0));
   title.title = first?.title || 'Sesión';
   title.tabIndex = -1;
-  const codes = makeSessionTaskCodes(session);
+  const codes = makeSessionTaskCodes(items);
   description.append(title);
   if (codes.childElementCount) description.append(codes);
-  description.append(makeTeachingControls(session, sessionIndex));
+  const controls = makeTeachingControls(session, sessionIndex, examInHeader);
+  if (controls.childElementCount) description.append(controls);
   const notice = text(session.importantNotice).trim();
   if (notice) {
     const button = node('button', 'session-important-notice', `Aviso: ${notice}`);

@@ -1,7 +1,7 @@
 import { taskDetails, taskTarget } from './module-views.mjs?v=20261109-common-preparation';
 import { UnknownSaveError, isValidDate } from './core.mjs?v=20261109-common-preparation';
 import { taskLinkResource, taskLinkTypes, validateTaskLinkUrl } from './task-links.mjs?v=20261128-rf44';
-import { taskPresentationChoices, taskPostponementSessions } from './task-plan.mjs?v=20261206-rf42';
+import { examSchedulingChoices, taskPresentationChoices, taskPostponementSessions } from './task-plan.mjs?v=20261208-rf42';
 
 /** A task transaction owns its source/version; it never saves the Unit draft. */
 export class TaskEditError extends Error {
@@ -53,9 +53,17 @@ function patchSessionPresentation(document, target, row, values) {
   if (!command) return;
   const { action, sessionId, toSessionId } = command;
   const session = document.sessions?.find(item => item.id === sessionId);
-  if (!row.officialTaskId || target.type === 'exam' || !session) {
+  if (!row.officialTaskId || !session) {
     fail('TASK_SESSION_STALE', 'La tarea o la sesión ya no coincide con la selección. Actualiza la unidad.');
   }
+  if (action === 'schedule-exam') {
+    if (!examSchedulingChoices(session, document).some(exam => exam.id === target.id)) {
+      fail('TASK_SESSION_STALE', 'Elige un examen sin sesión asignada y una sesión vigente por impartir.');
+    }
+    target.presentation = { sessionId };
+    return;
+  }
+  if (target.type === 'exam') fail('TASK_SESSION_STALE', 'Usa la ficha de programación de este examen.');
   if (action === 'postpone') {
     if (target.taskPresented || target.task?.corrected || target.presentation?.sessionId !== sessionId) {
       fail('TASK_SESSION_STALE', 'Revisa la presentación guardada antes de aplazar esta tarea.');
@@ -169,13 +177,13 @@ export function taskEditSnapshot(loaded, row, values, { unitDraft, local } = {})
   const target = taskEditTarget(loaded.document, row);
   if (!target) fail('TASK_MISSING', 'La tarea ya no está en su documento de origen.');
   const before = taskDetails(target);
-  const postponing = values.sessionPresentation?.action === 'postpone';
-  const patch = postponing ? {} : Object.fromEntries(Object.keys(before).filter(field => Object.hasOwn(values, field) && values[field] !== before[field]).map(field => [field, values[field]]));
+  const planningOnly = ['postpone', 'schedule-exam'].includes(values.sessionPresentation?.action);
+  const patch = planningOnly ? {} : Object.fromEntries(Object.keys(before).filter(field => Object.hasOwn(values, field) && values[field] !== before[field]).map(field => [field, values[field]]));
   const document = structuredClone(loaded.document);
   const changedTarget = taskEditTarget(document, row);
   patchSessionPresentation(document, changedTarget, row, values);
   patchDetails(changedTarget, patch);
-  if (!postponing) patchLinks(document, changedTarget, values.links, unitDraft, local);
+  if (!planningOnly) patchLinks(document, changedTarget, values.links, unitDraft, local);
   return { document, patch, before };
 }
 

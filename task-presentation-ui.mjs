@@ -47,20 +47,23 @@ export function createTaskPresentationUI({ onConfirm, onClose }) {
   };
 }
 
-export function chooseSessionTask({ title, help, tasks, focusId, onChoose }) {
+export function chooseSessionItem({ title, help = '', tasks = [], itemLabel = 'Tarea', actions = [], focusId, onChoose }) {
   const dialog = $('session-task-dialog');
   const form = $('session-task-form');
   const select = $('session-task-select');
   const cancel = $('session-task-cancel');
+  const actionList = $('session-task-actions');
   $('session-task-title').textContent = title;
   $('session-task-help').textContent = help;
+  $('session-task-help').hidden = !help;
+  $('session-task-label').textContent = itemLabel;
   $('session-task-choice').hidden = !tasks.length;
   select.disabled = !tasks.length;
   $('session-task-continue').hidden = !tasks.length;
-  cancel.textContent = tasks.length ? 'Cancelar' : 'Cerrar';
+  cancel.textContent = tasks.length || actions.length ? 'Cancelar' : 'Cerrar';
   const empty = document.createElement('option');
   empty.value = '';
-  empty.textContent = 'Elige una tarea';
+  empty.textContent = `Elige ${itemLabel === 'Examen' ? 'un examen' : 'una tarea'}`;
   select.replaceChildren(empty);
   for (const task of tasks) {
     const option = document.createElement('option');
@@ -71,10 +74,18 @@ export function chooseSessionTask({ title, help, tasks, focusId, onChoose }) {
   if (tasks.length === 1) select.value = tasks[0].id;
   function close() {
     dialog.close();
+    actionList.replaceChildren();
     form.onsubmit = null;
     cancel.onclick = null;
     dialog.oncancel = null;
     $(focusId)?.focus({ preventScroll: true });
+  }
+  actionList.hidden = !actions.length;
+  for (const { label, run } of actions) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'button'; button.textContent = label;
+    button.addEventListener('click', () => { close(); void run(); });
+    actionList.append(button);
   }
   cancel.onclick = close;
   dialog.oncancel = event => { event.preventDefault(); close(); };
@@ -86,5 +97,5 @@ export function chooseSessionTask({ title, help, tasks, focusId, onChoose }) {
     void onChoose(task);
   };
   dialog.showModal();
-  (tasks.length ? select : cancel).focus();
+  (tasks.length ? select : actionList.firstElementChild ?? cancel).focus();
 }

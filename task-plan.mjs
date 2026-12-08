@@ -37,6 +37,16 @@ export function taskPostponementSessions(document, source) {
     .filter(session => startsAfter(session) && !excludedSession(session) && session.state !== 'Impartida');
 }
 
+export function canScheduleExam(session) {
+  return Boolean(session && !excludedSession(session) && session.state !== 'Impartida');
+}
+
+export function examSchedulingChoices(session, document) {
+  if (!canScheduleExam(session)) return [];
+  return visiblePlanTasks(document).filter(task => task.type === 'exam' && !Object.hasOwn(task, 'presentation')
+    && task.taskPresented !== true && task.task?.corrected !== true);
+}
+
 export function taskHeading(moduleCode, code, title) {
   return `${moduleCode} · ${code || 'Sin código'} · ${title}`;
 }
