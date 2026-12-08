@@ -1,5 +1,5 @@
 import { eventTypes } from './teaching.mjs?v=20261109-common-preparation';
-import { taskState } from './task-cycle.mjs?v=20261109-common-preparation';
+import { taskState } from './task-cycle.mjs?v=20261208-mo-progress';
 import { hasTaskPlan, visiblePlanTasks } from './task-plan.mjs?v=20261109-common-preparation';
 import { moduleWeekdays } from './common-course.mjs?v=20261109-common-preparation';
 import { shiftCalendarCells, groupShiftGaps } from './planning-shifts.mjs?v=20261109-common-preparation';

@@ -2,7 +2,7 @@ import { validateResources, validateModuleResources, moduleResourcePath, validGi
 import { officialCode, validateExtendedTask, validateV3Document } from './model-v3.mjs?v=20261109-common-preparation';
 import { moduleProfilePath, validateModuleProfile } from './module-profile.mjs?v=20261109-common-preparation';
 import { commonCoursePath, validateCommonCourse } from './common-course.mjs?v=20261109-common-preparation';
-import { coursePlanReference } from './course-plan.mjs?v=20261208-mo-calendar';
+import { coursePlanDetails, coursePlanReference } from './course-plan.mjs?v=20261208-mo-progress';
 
 import { validatePlanningChanges } from './replanning.mjs?v=20261109-common-preparation';
 import { validateTeachingNotes } from './task-teaching-notes.mjs?v=20261109-common-preparation';
@@ -396,6 +396,7 @@ export class GithubStore {
   #needsReload = false;
   #entry = DEFAULT_ENTRY;
   #coursePlanCatalog;
+  #coursePlanDetails;
 
   constructor({ token, fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
     if (!nonemptyText(token)) throw new ApiError('Introduce un token para conectar con GitHub.', { code: 'MISSING_TOKEN' });
@@ -514,15 +515,27 @@ export class GithubStore {
       return value;
     }).catch(error => { this.#coursePlanCatalog = undefined; throw error; });
     const catalog = await this.#coursePlanCatalog;
+    let details;
+    if (moduleCode === 'SR' || moduleCode === 'ED') {
+      // This additive private record contains the approved detail missing from the historical UT files.
+      this.#coursePlanDetails ??= this.#readJson(coursePlanReference.detailPath, 'INVALID_DOCUMENT').then(({ value }) => {
+        const parsed = coursePlanDetails(value);
+        if (!parsed) throw new ApiError('El detalle de la referencia no cumple el formato.', { code: 'INVALID_DOCUMENT' });
+        return parsed;
+      }).catch(() => { this.#coursePlanDetails = undefined; return null; });
+      details = await this.#coursePlanDetails;
+    }
     const units = catalog.modules.find(module => module.code === moduleCode)?.units ?? [];
     return Promise.all(units.map(async unit => {
       const { id: unitId, code: unitCode, path } = unit;
+      const needsDetail = /^SR-UT0[5-9]$/.test(unitId) || unitId === 'ED-UT03';
+      const detail = details?.get(unitId);
       try {
         const { value: document } = await this.#readJson(path, 'INVALID_DOCUMENT', commit);
         if (validateDocument(document, { moduleCode, unitId, unitCode, path }).length) {
           throw new ApiError('La unidad de referencia no cumple el formato.', { code: 'INVALID_DOCUMENT' });
         }
-        return { unit, document };
+        return { unit, document, ...(detail ? { detail } : needsDetail ? { detailUnavailable: true } : {}) };
       } catch {
         return { unit, document: null };
       }

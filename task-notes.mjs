@@ -1,4 +1,4 @@
-import { taskEditTarget, assertTaskRead, saveTaskDocument } from './task-edit.mjs?v=20261109-common-preparation';
+import { taskEditTarget, assertTaskRead, saveTaskDocument } from './task-edit.mjs?v=20261208-mo-progress';
 import { validateTeachingNotes as validateTaskNotes, improvementStates } from './task-teaching-notes.mjs?v=20261109-common-preparation';
 export { validateTaskNotes, improvementStates };
 

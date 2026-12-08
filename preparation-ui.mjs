@@ -1,10 +1,10 @@
 import { preparationMaterials, materialLabels, preparationValues, preparationSummary, preparationSnapshot, assertPreparationRead, preparePreparationSave, PreparationError } from './preparation.mjs?v=20261109-common-preparation';
-import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261109-common-preparation';
+import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261208-mo-progress';
 import { taskPreparationGroups, taskAdditionIssue, createPreparationTask, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261109-common-preparation';
-import { saveTaskDocument } from './task-edit.mjs?v=20261109-common-preparation';
-import { saveErrorFeedback } from './core.mjs?v=20261109-common-preparation';
+import { saveTaskDocument } from './task-edit.mjs?v=20261208-mo-progress';
+import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { removalImpact, removalWarning, taskLinks } from './preparation-links.mjs?v=20261109-common-preparation';
-import { savePreparationWithLinks } from './preparation-save.mjs?v=20261109-common-preparation';
+import { savePreparationWithLinks } from './preparation-save.mjs?v=20261208-mo-progress';
 import { isCommonTeachingResource } from './resources.mjs?v=20261109-common-preparation';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
 import { canScheduleExam } from './task-plan.mjs?v=20261208-rf42';

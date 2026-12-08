@@ -2,8 +2,9 @@ import { approvedChanges, excludedSession, planningLimit, teachingDates } from '
 
 export const coursePlanReference = Object.freeze({
   course: '2026-2027',
-  date: '2026-10-30',
-  commit: '649f4a6226faeb6b8db4a59232d2a5b2a6a85971',
+  date: '2026-11-15',
+  commit: 'c8f823c71e83edbe324b5f80865607197d04b580',
+  detailPath: '_archive/course-plans/2026-11-15.json',
 });
 
 const DAY = 86400000;
@@ -14,6 +15,22 @@ const monthNames = new Intl.DateTimeFormat('es-ES', { month: 'short', timeZone: 
 const inCourse = (date, start, end) => typeof date === 'string' && date >= start && date <= end;
 const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(time(date))
   && new Date(time(date)).toISOString().slice(0, 10) === date;
+
+export function coursePlanDetails(value) {
+  const { course, date, commit } = coursePlanReference;
+  if (value?.schemaVersion !== 1 || value.course !== course || value.date !== date || value.baseCommit !== commit
+    || !Array.isArray(value.units)) return null;
+  const units = new Map();
+  for (const unit of value.units) {
+    if (!/^(?:ED|SR)-UT\d{2}$/.test(unit?.unitId) || units.has(unit.unitId)
+      || !['archived', 'reconstructed'].includes(unit.kind) || !Array.isArray(unit.sessions) || !unit.sessions.length
+      || unit.sessions.some(session => !validDate(session?.date) || !Number.isInteger(session.minutes) || session.minutes <= 0
+        || (unit.kind === 'archived' && (typeof session.id !== 'string' || !session.id)))
+      || new Set(unit.sessions.map(session => session.date)).size !== unit.sessions.length) return null;
+    units.set(unit.unitId, unit);
+  }
+  return units;
+}
 
 export function compactClosure(before, after) {
   const day = date => Number(date.slice(8));
@@ -62,6 +79,23 @@ function sessionPlan(document) {
   };
 }
 
+function referencePlan(reference) {
+  const detail = reference.detail;
+  if (!detail) return reference.document ? sessionPlan(reference.document) : null;
+  const active = [...detail.sessions].sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    active, start: active[0].date, end: active.at(-1).date, kind: detail.kind,
+    provisional: false, partial: false,
+  };
+}
+
+const clockMinutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+function sessionMinutes(sessions) {
+  if (!sessions.every(session => Number.isInteger(session.minutes) || session.activities?.length)) return null;
+  return sessions.reduce((sum, session) => sum + (session.minutes ?? session.activities.reduce(
+    (total, activity) => total + clockMinutes(activity.end) - clockMinutes(activity.start), 0)), 0);
+}
+
 function timelineChanges(document, plan, before) {
   const liveDates = new Set(plan.active.map(session => session.date));
   const trace = approvedChanges(document);
@@ -75,7 +109,7 @@ function timelineChanges(document, plan, before) {
     cancelled.set(session.date, { date: session.date, interrupts: !liveDates.has(session.date) });
   }
   const added = [], removed = [];
-  if (before?.active.length && !before.partial && !plan.partial && !plan.provisional) {
+  if (before?.active.length && before.active.every(session => session.id) && !before.partial && !plan.partial && !plan.provisional) {
     const previousIds = new Set(before.active.map(session => session.id));
     const currentIds = new Set(plan.active.map(session => session.id));
     const gained = plan.active.filter(session => !previousIds.has(session.id) && !recoveries.has(session.id));
@@ -90,21 +124,39 @@ function timelineChanges(document, plan, before) {
   return { cancelled: [...cancelled.values()].sort((a, b) => a.date.localeCompare(b.date)), added, removed };
 }
 
-function currentSegments(plan, cancellations, scale) {
+function currentSegments(plan, cancellations, scale, today, reserve) {
   if (!plan.start || !plan.end) return [];
-  const span = scale.area(plan.start, plan.end);
-  if (!span) return [];
-  const segments = [];
-  let start = span.start;
-  for (const mark of cancellations) {
-    if (!mark.interrupts || mark.date < plan.start || mark.date > plan.end) continue;
-    const gap = scale.area(mark.date, mark.date);
-    if (!gap) continue;
-    if (gap.start > start) segments.push({ start, end: gap.start });
-    start = gap.end;
+  if (plan.provisional) {
+    const range = scale.area(plan.start, plan.end);
+    return range ? [{ ...range, from: plan.start, through: plan.end, status: 'pending' }] : [];
   }
-  if (span.end > start) segments.push({ start, end: span.end });
-  return segments;
+  const days = new Map();
+  for (const mark of cancellations) if (mark.interrupts) days.set(mark.date, 'gap');
+  for (const session of plan.active) {
+    const delivered = !reserve && session.state === 'Impartida' && session.date <= today;
+    const status = delivered ? 'delivered' : 'pending';
+    const previous = days.get(session.date);
+    days.set(session.date, previous && previous !== status ? 'mixed' : status);
+  }
+  const ranges = [];
+  let segment = null;
+  for (const [date, status] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+    if (status === 'gap') {
+      segment = null;
+    } else if (status === 'mixed') {
+      ranges.push({ from: date, through: date, status: 'pending' }, { from: date, through: date, status: 'delivered' });
+      segment = null;
+    } else if (segment?.status === status) {
+      segment.through = date;
+    } else {
+      segment = { from: date, through: date, status };
+      ranges.push(segment);
+    }
+  }
+  return ranges.flatMap(part => {
+    const range = scale.area(part.from, part.through);
+    return range ? [{ ...range, ...part }] : [];
+  });
 }
 
 /** Project only recorded dates and identities. The graph also works with a partial reference. */
@@ -126,7 +178,7 @@ export function buildCoursePlan({ module, records, reference, common, today }) {
 
   const rows = units.map(unit => {
     const document = current.get(unit.id)?.document, originalRecord = original.get(unit.id);
-    const before = originalRecord?.document ? sessionPlan(originalRecord.document) : null;
+    const before = originalRecord ? referencePlan(originalRecord) : null;
     const plan = document ? sessionPlan(document) : null;
     const changes = document ? timelineChanges(document, plan, before) : { cancelled: [], added: [], removed: [] };
     // B99 is the existing unassigned reserve block in the module's catalogue.
@@ -137,26 +189,36 @@ export function buildCoursePlan({ module, records, reference, common, today }) {
     else if (comparable && classIndex.has(before.end) && classIndex.has(plan.end)) {
       shift = classIndex.get(plan.end) - classIndex.get(before.end);
     }
-    const load = !reserve && before?.active.length && plan && !before.partial && !plan.partial && !plan.provisional && document.sessions.length
+    // IDE retains a lesson left unassigned, although both scheduled spans are known.
+    const hasUnassignedLoad = [originalRecord?.document, document].some(d =>
+      Array.isArray(d?.unit.deferredPlanning) && d.unit.deferredPlanning.some(item => item?.status === 'unassigned'));
+    const load = !reserve && before?.active.length && plan && !before.partial && !plan.partial && !plan.provisional && !hasUnassignedLoad && document.sessions.length
       ? plan.active.length - before.active.length : null;
-    const closed = Boolean(plan?.active.length && !plan.partial && plan.end <= today && plan.active.every(session => session.state === 'Impartida'));
+    const baseMinutes = load === null ? null : sessionMinutes(before.active);
+    const planMinutes = load === null ? null : sessionMinutes(plan.active);
+    const periods = baseMinutes !== null && planMinutes !== null
+      ? [baseMinutes / common.course.periodMinutes, planMinutes / common.course.periodMinutes] : null;
+    const closed = Boolean(!reserve && !hasUnassignedLoad && plan?.active.length && !plan.partial
+      && plan.end <= today && plan.active.every(session => session.state === 'Impartida'));
     const flags = [];
     if (!listed.has(unit.id)) flags.push('Fuera del catálogo vigente');
     else if (!document) flags.push('UT sin leer');
     if (reference && !originalRecord && document) flags.push('Añadida después de la referencia');
     else if (originalRecord && !originalRecord.document) flags.push('Referencia sin leer');
     if (before?.provisional) flags.push('Referencia provisional');
+    if (before?.kind === 'reconstructed') flags.push('Referencia reconstruida');
+    if (hasUnassignedLoad && before?.kind === 'archived') flags.push('Carga por conciliar');
     if (plan?.provisional) flags.push('Intervalo vigente provisional');
     if (plan?.cancelledOnly) flags.push('Sin sesiones vigentes');
     if (before?.partial || plan?.partial) flags.push('Detalle de sesiones incompleto');
     if (reserve) flags.push('Reserva lectiva');
     const cancelled = changes.cancelled.filter(item => inRange(item.date));
     return {
-      unit, document, before, plan, reserve, flags, shift, load, closed, comparable,
+      unit, document, before, plan, reserve, flags, shift, load, periods, closed, comparable,
       cancelled,
       added: reserve ? [] : changes.added.filter(item => inRange(item.date)),
       removed: reserve ? [] : changes.removed.filter(item => inRange(item.date)),
-      segments: plan ? currentSegments(plan, cancelled, scale) : [],
+      segments: plan ? currentSegments(plan, cancelled, scale, today, reserve) : [],
     };
   }).sort((a, b) => Number(a.reserve) - Number(b.reserve) ||
     (a.before?.start ?? a.plan?.start ?? '9999').localeCompare(b.before?.start ?? b.plan?.start ?? '9999') ||

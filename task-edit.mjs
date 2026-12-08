@@ -1,5 +1,5 @@
-import { taskDetails, taskTarget } from './module-views.mjs?v=20261109-common-preparation';
-import { UnknownSaveError, isValidDate } from './core.mjs?v=20261109-common-preparation';
+import { taskDetails, taskTarget } from './module-views.mjs?v=20261208-mo-progress';
+import { UnknownSaveError, isValidDate } from './core.mjs?v=20261208-mo-progress';
 import { taskLinkResource, taskLinkTypes, validateTaskLinkUrl } from './task-links.mjs?v=20261128-rf44';
 import { examSchedulingChoices, taskPresentationChoices, taskPostponementSessions } from './task-plan.mjs?v=20261208-rf42';
 

@@ -1,13 +1,13 @@
 import { sessionDisplayLabel, sessionPlanningLabel } from './replanning.mjs?v=20261109-common-preparation';
-import { unitLabel } from './unit-tools.mjs?v=20261109-common-preparation';
-import { weekdayOverview, moduleTasks, filterTasks } from './module-views.mjs?v=20261128-rf44';
+import { unitLabel } from './unit-tools.mjs?v=20261208-mo-progress';
+import { weekdayOverview, moduleTasks, filterTasks } from './module-views.mjs?v=20261208-mo-progress';
 import { dayLetters, dayNames, commonCoursePath } from './common-course.mjs?v=20261109-common-preparation';
 import { renderCommonCourse } from './common-course-ui.mjs?v=20261109-common-preparation';
 import { eventTypes } from './teaching.mjs?v=20261109-common-preparation';
-import { taskStates } from './task-cycle.mjs?v=20261109-common-preparation';
+import { taskStates } from './task-cycle.mjs?v=20261208-mo-progress';
 import { hasTaskPlan, taskHeading } from './task-plan.mjs?v=20261109-common-preparation';
-import { preparationBadge } from './preparation-ui.mjs?v=20261109-common-preparation';
-import { createCoursePlanView } from './course-plan-ui.mjs?v=20261208-mo-calendar';
+import { preparationBadge } from './preparation-ui.mjs?v=20261208-mo-progress';
+import { createCoursePlanView } from './course-plan-ui.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);
 const moduleSections = ['sessions', 'course-plan', 'timetable', 'calendar', 'evaluations'];

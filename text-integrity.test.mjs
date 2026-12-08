@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findTextIntegrityIssues } from './text-integrity.mjs?v=20261102-text-integrity';
-import { GithubStore, validateDocument, encodeUtf8Base64, saveErrorFeedback } from './core.mjs?v=20261102-text-integrity';
-import { GeneralNotesStore, TaskRegistryStore } from './general-notes.mjs?v=20261102-text-integrity';
-import { MeetingReader } from './meeting-reader.mjs?v=20261102-text-integrity';
+import { GithubStore, validateDocument, encodeUtf8Base64, saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
+import { GeneralNotesStore, TaskRegistryStore } from './general-notes.mjs?v=20261208-mo-progress';
+import { MeetingReader } from './meeting-reader.mjs?v=20261208-mo-progress';
 
 const entry = code => ({ moduleCode: 'LM', unitCode: code, unitId: `LM-${code}`, path: `LM/${code}.json` });
 const fixture = (code = 'UT02') => ({ schemaVersion: 1, pilot: true,

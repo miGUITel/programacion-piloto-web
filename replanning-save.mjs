@@ -1,5 +1,5 @@
 // The supported conversational workflow: an approved plan and its trace are one operation.
-import { validateDocument } from './core.mjs?v=20261109-common-preparation';
+import { validateDocument } from './core.mjs?v=20261208-mo-progress';
 import { planningSnapshot, validatePlanningChanges, excludedSession } from './replanning.mjs?v=20261109-common-preparation';
 
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);

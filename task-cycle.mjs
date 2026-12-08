@@ -1,6 +1,6 @@
-import { isValidDate } from './core.mjs?v=20261109-common-preparation';
+import { isValidDate } from './core.mjs?v=20261208-mo-progress';
 import { sessionTaskTargets } from './teaching.mjs?v=20261109-common-preparation';
-import { madridToday } from './unit-tools.mjs?v=20261109-common-preparation';
+import { madridToday } from './unit-tools.mjs?v=20261208-mo-progress';
 
 export const taskStates = Object.freeze({ planned: 'Planificada', presented: 'Presentada', 'to-correct': 'Por corregir', corrected: 'Corregida' });
 

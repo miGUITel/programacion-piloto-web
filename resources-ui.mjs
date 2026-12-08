@@ -1,6 +1,6 @@
 import { resourceTypes, resourceValues, assertResourceRead, prepareResourceSave, ResourceEditError, parsePrivateLocation, locationInput, safeResourceUrl, validateResources, validateModuleResources, effectiveResourceDestination } from './resources.mjs?v=20261109-common-preparation';
-import { saveTaskDocument } from './task-edit.mjs?v=20261109-common-preparation';
-import { saveErrorFeedback } from './core.mjs?v=20261109-common-preparation';
+import { saveTaskDocument } from './task-edit.mjs?v=20261208-mo-progress';
+import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { renderPrivateMarkdown } from './private-markdown.mjs?v=20261109-common-preparation';
 const $ = id => document.getElementById(id);
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);

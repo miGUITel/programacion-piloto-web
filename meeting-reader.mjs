@@ -1,4 +1,4 @@
-import { ApiError, ConflictError, UnknownSaveError, decodeUtf8Base64, encodeUtf8Base64, assertTextIntegrity } from './core.mjs?v=20261109-common-preparation';
+import { ApiError, ConflictError, UnknownSaveError, decodeUtf8Base64, encodeUtf8Base64, assertTextIntegrity } from './core.mjs?v=20261208-mo-progress';
 import { meetingNotesPath, validateMeetingNotes } from './startup-context.mjs?v=20261109-common-preparation';
 
 // One fixed private registry. Every note save has a version and confirmed reread.

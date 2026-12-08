@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { preparationSummary, preparationValues, preparationSnapshot, preparePreparationSave } from './preparation.mjs?v=20261102-ppt-guided-icons';
 import { sessionPreparation } from './session-preparation.mjs?v=20261102-ppt-guided-icons';
 import { detachTaskLinks, taskLinks, removalImpact, removalWarning } from './preparation-links.mjs?v=20261102-ppt-guided-icons';
-import { savePreparationWithLinks } from './preparation-save.mjs?v=20261102-ppt-guided-icons';
-import { GithubStore, validateDocument, encodeUtf8Base64, decodeUtf8Base64 } from './core.mjs?v=20261102-ppt-guided-icons';
+import { savePreparationWithLinks } from './preparation-save.mjs?v=20261208-mo-progress';
+import { GithubStore, validateDocument, encodeUtf8Base64, decodeUtf8Base64 } from './core.mjs?v=20261208-mo-progress';
 
 function fixture(code='UT02') {
   const id='LM-'+code;

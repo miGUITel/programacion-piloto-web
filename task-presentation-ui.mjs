@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-import { presentationDefaults } from './task-cycle.mjs?v=20261109-common-preparation';
+import { presentationDefaults } from './task-cycle.mjs?v=20261208-mo-progress';
 
 /** A modal draft only. Nothing changes until every required date is confirmed. */
 export function createTaskPresentationUI({ onConfirm, onClose }) {

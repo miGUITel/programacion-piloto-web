@@ -1,5 +1,5 @@
-import { buildCoursePlan, compactClosure, coursePlanReference } from './course-plan.mjs?v=20261208-mo-calendar';
-import { unitLabel } from './unit-tools.mjs?v=20261109-common-preparation';
+import { buildCoursePlan, compactClosure, coursePlanReference } from './course-plan.mjs?v=20261208-mo-progress';
+import { unitLabel } from './unit-tools.mjs?v=20261208-mo-progress';
 
 const el = (tag, className = '', value) => {
   const element = document.createElement(tag);
@@ -9,8 +9,9 @@ const el = (tag, className = '', value) => {
 };
 const fullDate = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'UTC' });
 const displayDate = date => fullDate.format(new Date(date + 'T12:00:00Z'));
-const referenceDay = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  .format(new Date(coursePlanReference.date + 'T12:00:00Z'));
+const axisDate = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const displayAxisDate = date => axisDate.format(new Date(date + 'T12:00:00Z'));
+const periodsFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const rangeLabel = (label, start, end) => start === end
   ? `${label} · ${displayDate(start)}`
   : `${label} · ${displayDate(start)} – ${displayDate(end)}`;
@@ -52,11 +53,12 @@ function addMarker(track, model, date, style, text, label, action) {
 function paintRow(track, model, row, onCancellation) {
   const { before, plan } = row;
   const rowDescription = el('span', 'course-plan-sr-only');
-  const referenceType = before?.provisional ? 'Referencia provisional' : 'Referencia';
-  const currentType = row.closed ? 'Impartida' : plan?.provisional ? 'Previsión provisional' : 'Plan vigente';
+  const referenceType = before?.provisional ? 'Referencia provisional' : before?.kind === 'reconstructed' ? 'Referencia reconstruida' : 'Referencia';
+  const pendingType = row.reserve ? 'Reserva lectiva' : plan?.provisional ? 'Previsión provisional' : 'Plan pendiente';
+  const segmentLabel = segment => rangeLabel(segment.status === 'delivered' ? 'Impartido' : pendingType, segment.from, segment.through);
   rowDescription.textContent = [
     before?.start && rangeLabel(referenceType, before.start, before.end),
-    plan?.start && rangeLabel(currentType, plan.start, plan.end),
+    ...row.segments.map(segmentLabel),
     row.cancelled.length && `Cancelaciones · ${row.cancelled.map(item => displayDate(item.date)).join(', ')}`,
   ].filter(Boolean).join('. ') || 'Sin fechas registradas';
   track.append(rowDescription);
@@ -66,17 +68,23 @@ function paintRow(track, model, row, onCancellation) {
       baselineSpan, rangeLabel(referenceType, before.start, before.end));
   }
   for (const segment of row.segments) {
-    positioned(track, model, `course-plan-current${row.closed ? ' is-closed' : ''}${plan.provisional ? ' is-provisional' : ''}${row.reserve ? ' is-reserve' : ''}`,
-      segment, rangeLabel(currentType, plan.start, plan.end));
+    const fill = segment.status === 'delivered' ? 'course-plan-delivered' : 'course-plan-pending';
+    positioned(track, model, `course-plan-current ${fill}${plan.provisional ? ' is-provisional' : ''}${row.reserve ? ' is-reserve' : ''}`,
+      segment, segmentLabel(segment));
   }
   const onScale = date => date && date >= model.start && date <= model.courseEnd;
+  const lastDelivered = row.segments.findLast(segment => segment.status === 'delivered')?.through;
   if (!row.reserve && row.comparable && before.end !== plan.end && onScale(before.end) && onScale(plan.end)) {
     positioned(track, model, `course-plan-close-change${plan.end < before.end ? ' is-earlier' : ''}`,
       { start: model.point(before.end < plan.end ? before.end : plan.end), end: model.point(before.end < plan.end ? plan.end : before.end) });
     addMarker(track, model, before.end, 'course-plan-before-end', '', `Cierre de referencia · ${displayDate(before.end)}`);
   }
   if (!row.reserve && onScale(plan?.end) && !plan.provisional && !plan.endUnconfirmed) {
-    addMarker(track, model, plan.end, 'course-plan-current-end', '', `Cierre ${row.closed ? 'real' : 'previsto'} · ${displayDate(plan.end)}`);
+    addMarker(track, model, plan.end, `course-plan-current-end${row.closed ? ' is-closed' : ''}`,
+      '', `Cierre ${row.closed ? 'real' : 'previsto'} · ${displayDate(plan.end)}`);
+  }
+  if (!row.closed && onScale(lastDelivered)) {
+    addMarker(track, model, lastDelivered, 'course-plan-current-end is-delivered', '', `Última clase impartida · ${displayDate(lastDelivered)}`);
   }
   for (const session of row.added) {
     addMarker(track, model, session.date, 'course-plan-added', '+', `Sesión añadida · ${displayDate(session.date)}`);
@@ -114,9 +122,10 @@ function closureCell(row) {
   const { before, plan } = row;
   const cell = el('td', `course-plan-closure${row.closed ? ' is-closed' : ''}`);
   const start = before?.end && !before.endUnconfirmed ? before.end : null, end = plan?.end && !plan.endUnconfirmed ? plan.end : null;
+  const endType = row.closed ? 'Cierre real' : plan?.provisional ? 'Previsión provisional' : 'Cierre previsto';
   const details = [
     start && `Referencia${before.provisional ? ' provisional' : ''} · ${displayDate(start)}`,
-    end && `${row.closed ? 'Cierre real' : plan.provisional ? 'Previsión provisional' : 'Cierre previsto'} · ${displayDate(end)}`,
+    end && `${endType} · ${displayDate(end)}`,
   ].filter(Boolean).join('. ') || 'Cierre por determinar';
   cell.title = details;
   cell.append(el('span', 'course-plan-sr-only', details));
@@ -140,10 +149,12 @@ function timelineTable(model, onOpen, onCancellation) {
     label.textContent = month.label;
   });
   if (model.today) {
-    positioned(timeline, model, 'course-plan-axis-today', { start: model.point(model.today) }, displayDate(model.today)).textContent = 'Hoy';
+    positioned(timeline, model, 'course-plan-axis-today', { start: model.point(model.today) }, displayDate(model.today)).textContent =
+      `Hoy · ${displayAxisDate(model.today)}`;
   }
   if (model.limit && model.limit >= model.start && model.limit <= model.courseEnd) {
-    positioned(timeline, model, 'course-plan-axis-limit', { start: model.point(model.limit) }, displayDate(model.limit)).textContent = 'Tope';
+    positioned(timeline, model, 'course-plan-axis-limit', { start: model.point(model.limit) }, displayDate(model.limit)).textContent =
+      `Tope · ${displayAxisDate(model.limit)}`;
   }
   axis.append(timeline);
   heading.append(th('Unidad', 'course-plan-unit'), axis, th('Cierre', 'course-plan-closure'), th('Desfase', 'course-plan-value'), th('Carga', 'course-plan-value'));
@@ -165,7 +176,9 @@ function timelineTable(model, onOpen, onCancellation) {
     addScale(track, model); paintRow(track, model, row, onCancellation);
     cell.append(track);
     const shiftLabel = row.shift === null ? 'Desfase en días de clase por determinar' : `Desfase · ${signed(row.shift)} días de clase`;
-    const loadLabel = row.load === null ? 'Variación de carga en sesiones por determinar' : `Carga · ${row.before.active.length} → ${row.plan.active.length} sesiones (${signed(row.load)})`;
+    const periods = row.periods ? ` · ${row.periods.map(value => periodsFormat.format(value)).join(' → ')} periodos lectivos` : '';
+    const loadLabel = row.load === null ? 'Variación de carga en sesiones por determinar'
+      : `Carga · ${row.before.active.length} → ${row.plan.active.length} sesiones (${signed(row.load)})${periods}`;
     tr.append(label, cell, closureCell(row),
       valueCell(row.shift, shiftLabel, { plus: 'is-late', minus: 'is-earlier' }),
       valueCell(row.load, loadLabel, { plus: 'is-added', minus: 'is-removed' }));
@@ -240,7 +253,8 @@ export function createCoursePlanView({ root, onOpen, onCancellation, onRefreshCo
 
     const legend = el('div', 'course-plan-legend');
     legend.append(el('span', 'course-plan-range', rangeLabel('Curso', model.start, model.courseEnd)));
-    for (const [style, symbol, label] of [['reference', '', `Referencia · ${referenceDay}`], ['current', '', 'Plan vigente'], ['change', '', 'Cambio del cierre'],
+    for (const [style, symbol, label] of [['reference', '', `Referencia · ${displayAxisDate(coursePlanReference.date)}`],
+      ['delivered', '', 'Impartido'], ['pending', '', 'Plan pendiente'], ['change', '', 'Cambio del cierre'],
       ['added', '+', 'Sesión añadida'], ['removed', '−', 'Sesión retirada'], ['cancelled', '', 'Clase cancelada'], ['holiday', '', 'Día no lectivo']]) {
       if (style === 'reference' && !usesReference) continue;
       const key = el('span', 'course-plan-key');
@@ -252,7 +266,7 @@ export function createCoursePlanView({ root, onOpen, onCancellation, onRefreshCo
     if (model.limit && !model.margin) notes.append(el('span', '', 'Margen por determinar'));
     if (!usesReference) notes.append(el('span', '', 'Este curso no tiene una referencia de cierre registrada.'));
     else if (!original || original.loading) notes.append(el('span', '', `Leyendo la programación del ${displayDate(coursePlanReference.date)}…`));
-    else if (original.error || original.records.some(record => !record.document)) {
+    else if (original.error || original.records.some(record => !record.document || record.detailUnavailable)) {
       notes.append(el('span', '', 'Lectura incompleta de la referencia.'));
       const retry = el('button', 'button button-small', 'Reintentar referencia');
       retry.type = 'button'; retry.addEventListener('click', () => { void loadReference(state); render(state); });

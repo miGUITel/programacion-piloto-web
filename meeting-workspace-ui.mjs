@@ -1,4 +1,4 @@
-import { saveErrorFeedback } from './core.mjs?v=20261109-common-preparation';
+import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { recordKey, recordGroup, groupForSchedule, meetingTitle, withMeetingRecord } from './meeting-records.mjs?v=20261109-common-preparation';
 import { madridClock, meetingContext, meetingGroupContext } from './startup-context.mjs?v=20261109-common-preparation';
 import { meetingCalendar, calendarGroups, dayChoices } from './meeting-calendar.mjs?v=20261109-common-preparation';

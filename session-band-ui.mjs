@@ -1,4 +1,4 @@
-import { sessionBand, madridToday } from './unit-tools.mjs?v=20261109-common-preparation';
+import { sessionBand, madridToday } from './unit-tools.mjs?v=20261208-mo-progress';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
 
 export function renderSessionResourceBand(container, document, { sessions = document.sessions, records = [], today = madridToday(), onOpen, busy = false } = {}) {

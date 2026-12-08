@@ -1,11 +1,11 @@
-import { TaskRegistryStore } from './general-notes.mjs?v=20261109-common-preparation';
-import { taskDateFields, taskDetails } from './module-views.mjs?v=20261109-common-preparation';
-import { TaskEditError, taskEditTarget, taskEditSnapshot, assertTaskRead, assertSessionTaskDraft, prepareTaskSave, saveTaskDocument } from './task-edit.mjs?v=20261208-rf42';
+import { TaskRegistryStore } from './general-notes.mjs?v=20261208-mo-progress';
+import { taskDateFields, taskDetails } from './module-views.mjs?v=20261208-mo-progress';
+import { TaskEditError, taskEditTarget, taskEditSnapshot, assertTaskRead, assertSessionTaskDraft, prepareTaskSave, saveTaskDocument } from './task-edit.mjs?v=20261208-mo-progress';
 import { taskLinkTypes, taskLinkValues } from './task-links.mjs?v=20261128-rf44';
-import { presentationDefaults } from './task-cycle.mjs?v=20261109-common-preparation';
+import { presentationDefaults } from './task-cycle.mjs?v=20261208-mo-progress';
 import { examSchedulingChoices, taskHeading, taskPostponementSessions } from './task-plan.mjs?v=20261208-rf42';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
-import { saveErrorFeedback, isValidDate } from './core.mjs?v=20261109-common-preparation';
+import { saveErrorFeedback, isValidDate } from './core.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);
 

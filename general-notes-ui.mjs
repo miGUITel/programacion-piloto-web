@@ -1,5 +1,5 @@
-import { GeneralNotesStore, getGeneralText, withGeneralText } from './general-notes.mjs?v=20261109-common-preparation';
-import { saveErrorFeedback } from './core.mjs?v=20261109-common-preparation';
+import { GeneralNotesStore, getGeneralText, withGeneralText } from './general-notes.mjs?v=20261208-mo-progress';
+import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 
 export function createGeneralNotesUI({ isBusy, setBusy, onStateChange, getTarget, otherEditorOpen, improvementIcon, onMessage = () => {} }) {
   const $ = id => document.getElementById(id);
