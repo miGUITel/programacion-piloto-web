@@ -23,7 +23,7 @@ import { createModuleViews } from './module-views-ui.mjs?v=20261208-mo-progress'
 import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261208-mo-progress';
 import { canScheduleExam, examSchedulingChoices, hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261208-rf42-ficha';
 import { createTaskPresentationUI, chooseSessionItem } from './task-presentation-ui.mjs?v=20261208-mo-progress';
-import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261208-mo-progress';
+import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261211-session-preparation';
 import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261208-mo-progress';
 import { createModuleProfileUI } from './module-profile-ui.mjs?v=20261111-followup';
 import { renderUnitInformation, sessionInformationLines } from './unit-information.mjs?v=20261109-common-preparation';
@@ -773,12 +773,12 @@ async function presentTask(task, value) {
   await registryUI.open(task, 'presented', value);
 }
 
-function officialTaskRow(task) {
-  return { entry: activeEntry, officialTaskId: task.id, type: task.type || 'task', code: task.code, title: task.title };
+function officialTaskRow(task, entry) {
+  return { entry, officialTaskId: task.id, type: task.type || 'task', code: task.code, title: task.title };
 }
 
-function openSessionTask(task, session, action, focusId) {
-  return registryUI.openSession(officialTaskRow(task), { action, sessionId: session.id, focusId });
+function openSessionTask(task, session, action, focusId, entry = activeEntry) {
+  return registryUI.openSession(officialTaskRow(task, entry), { action, sessionId: session.id, focusId });
 }
 
 function requestAdditionalTask(session, focusId) {
@@ -809,9 +809,35 @@ function requestSessionItem(session, focusId) {
   if (actions.length) chooseSessionItem({ title: `${sessionDisplayLabel(draft, session, moduleRecords())} · Tarea o examen`, actions, focusId });
 }
 
-function makeSessionExamCode(code, title) {
-  const exam = node('span', 'session-task-code is-exam', code ? `Examen ${code}` : 'Examen');
-  exam.title = title ? `${title} · Previsto` : 'Examen previsto en esta sesión';
+function showSessionPreparationWarning(session) {
+  return !excludedSession(session) && session.state !== 'Impartida';
+}
+
+function markSessionItemPending(control) {
+  const warning = node('span', 'session-preparation-warning', '!');
+  warning.setAttribute('aria-hidden', 'true');
+  control.append(warning);
+  control.title += ' · Por preparar';
+}
+
+function makeSessionExamCode(task, session, sessionIndex, entry = activeEntry) {
+  const label = task?.code ? `Examen ${task.code}` : 'Examen';
+  const exam = node(task ? 'button' : 'span', 'session-task-code is-exam', label);
+  exam.title = task?.title ? `${task.title} · Previsto` : 'Examen previsto en esta sesión';
+  const checkPreparation = showSessionPreparationWarning(session);
+  if (!task) {
+    if (checkPreparation) {
+      exam.append(node('span', 'session-preparation-unlinked', ' Sin vincular'));
+      exam.title += ' · Sin vincular';
+    }
+    return exam;
+  }
+  exam.type = 'button'; exam.disabled = busy;
+  exam.id = `session-exam-${encodeURIComponent(task.id)}-${sessionIndex}`;
+  exam.setAttribute('aria-haspopup', 'dialog');
+  if (checkPreparation && task.preparation !== 'ready') markSessionItemPending(exam);
+  exam.setAttribute('aria-label', `${label} · ${exam.title}`);
+  exam.addEventListener('click', () => openSessionTask(task, session, 'review', exam.id, entry));
   return exam;
 }
 
@@ -828,6 +854,7 @@ function makeSessionTaskCode({ task, status }, session, sessionIndex, canPresent
   const state = presented ? (unlinked ? ' · Presentada, sesión real sin vincular' : ' · Presentada')
     : postponed ? ' · Aplazada' : presentedElsewhere ? ' · Presentada en otra sesión' : '';
   button.title = `${task.title}${state}`;
+  if (showSessionPreparationWarning(session) && !postponed && task.preparation !== 'ready') markSessionItemPending(button);
   button.setAttribute('aria-label', `${label} · ${button.title}`);
   const action = canPresent ? 'present' : !postponed && (task.taskPresented || task.task?.corrected) ? 'review' : 'inspect';
   button.addEventListener('click', () => openSessionTask(task, session, action, button.id));
@@ -844,12 +871,16 @@ function makeTeachingControls(session, sessionIndex, items, ownExams) {
   const sessionExams = teachingTimeline.exams.filter(exam => exam.sessionId === session.id);
   const otherExams = sessionExams.filter(exam => exam.officialTaskId && !ownExams.some(({ task }) => task.id === exam.officialTaskId));
   const hasExam = ownExams.length > 0 || selected.includes('exam') || sessionExams.length > 0;
+  const checkPreparation = showSessionPreparationWarning(session);
   const canPresent = new Set(taskPresentationChoices(session, draft, 'present').map(task => task.id));
   for (const item of items) {
     if (item.task.type !== 'exam') controls.append(makeSessionTaskCode(item, session, sessionIndex, canPresent.has(item.task.id)));
   }
   if (!official && hasTask) {
-    controls.append(teachingCheckbox('Tarea', taskId, true, `Tarea en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`, checked => setSessionEventType(session, 'task', checked, draft)));
+    const help = `Tarea en la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}${checkPreparation ? ' · Sin vincular' : ''}`;
+    const control = teachingCheckbox('Tarea', taskId, true, help, checked => setSessionEventType(session, 'task', checked, draft));
+    if (checkPreparation) control.append(node('span', 'session-preparation-unlinked', 'Sin vincular'));
+    controls.append(control);
   }
   if (!excludedSession(session)) {
     const add = node('button', 'teaching-reset session-add-item', '+');
@@ -861,9 +892,12 @@ function makeTeachingControls(session, sessionIndex, items, ownExams) {
     add.addEventListener('click', () => requestSessionItem(session, add.id));
     controls.append(add);
   }
-  for (const { task } of ownExams) controls.append(makeSessionExamCode(task.code, task.title));
-  for (const exam of otherExams) controls.append(makeSessionExamCode(exam.code, exam.title));
-  if (hasExam && !ownExams.length && !otherExams.length) controls.append(makeSessionExamCode());
+  for (const { task } of ownExams) controls.append(makeSessionExamCode(task, session, sessionIndex));
+  for (const exam of otherExams) {
+    const task = exam.source.document.tasks?.find(item => item.id === exam.officialTaskId);
+    controls.append(makeSessionExamCode(task, session, sessionIndex, exam.source.entry));
+  }
+  if (hasExam && !ownExams.length && !otherExams.length) controls.append(makeSessionExamCode(undefined, session, sessionIndex));
   if (Object.hasOwn(session, 'eventTypes') && (hasTask || hasExam)) {
     const reset = node('button', 'teaching-reset', '↶'); reset.type = 'button';
     reset.title = 'Volver a las marcas automáticas de la planificación'; reset.setAttribute('aria-label', `Restablecer marcas previstas de la sesión ${sessionDisplayLabel(draft, session, moduleRecords())}`);

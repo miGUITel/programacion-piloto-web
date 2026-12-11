@@ -11,11 +11,11 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261208-rf42-ficha">
+  <link rel="stylesheet" href="./styles.css?v=20261211-session-preparation">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
   <link rel="stylesheet" href="./course-plan.css?v=20261208-mo-progress">
-  <script type="module" src="./app.mjs?v=20261208-mo-progress"></script>
+  <script type="module" src="./app.mjs?v=20261211-session-preparation"></script>
 </head>
 <body>
   <header class="app-header">
@@ -251,8 +251,8 @@
       <div class="suggestions-content"><p id="registry-session-context" class="scope-note" hidden></p>
         <p id="registry-help" class="field-help">Las notas pendientes de Unidad se conservan.</p>
         <label id="registry-postponement-field" hidden>Nueva sesión<select id="registry-postponement" required></select></label>
-        <div id="registry-dates" class="task-date-inputs"><label>Presentada<input id="registry-presentedOn" type="date"></label><label>Entrega<input id="registry-dueOn" type="date"></label><label>Corregir<input id="registry-correctBy" type="date"></label></div>
-        <div id="registry-checks" class="task-editor-checks"><label><input id="registry-presented" type="checkbox">Presentada</label><label><input id="registry-corrected" type="checkbox">Corregida</label></div>
+        <div id="registry-dates" class="task-date-inputs"><label><span id="registry-presented-date-label">Presentada</span><input id="registry-presentedOn" type="date"></label><label>Entrega<input id="registry-dueOn" type="date"></label><label>Corregir<input id="registry-correctBy" type="date"></label></div>
+        <div id="registry-checks" class="task-editor-checks"><label><input id="registry-presented" type="checkbox"><span id="registry-presented-label">Presentada</span></label><label><input id="registry-corrected" type="checkbox"><span id="registry-corrected-label">Corregida</span></label></div>
         <div id="registry-links" hidden>
           <label for="registry-link-assignment">Enlace al enunciado</label>
           <input id="registry-link-assignment" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">

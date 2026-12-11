@@ -88,6 +88,13 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   function showSessionContext() {
     const document = loaded.document;
     const item = target();
+    const exam = current.type === 'exam';
+    const presented = exam ? 'Presentado' : 'Presentada';
+    const corrected = exam ? 'Corregido' : 'Corregida';
+    const saveLabel = exam ? 'Guardar examen' : 'Guardar tarea';
+    $('registry-presented-date-label').textContent = presented;
+    $('registry-presented-label').textContent = presented;
+    $('registry-corrected-label').textContent = corrected;
     const formatDate = date => date.split('-').reverse().join('/');
     const describe = (session, date = session.date) => `${sessionDisplayLabel(document, session)} · ${formatDate(date)}`;
     const planned = document.sessions?.find(session => session.id === item.presentation?.sessionId);
@@ -117,10 +124,10 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     const help = schedulingExam() ? 'Confirma la sesión prevista del examen. El aviso al alumnado se registra por separado.'
       : postponing() ? '¿No se presentó en esta sesión? Elige otra fecha o déjala pendiente.'
       : inspecting() ? 'Consulta la sesión prevista y el historial de la tarea.'
-      : sessionContext?.action === 'review' && item.taskPresented ? 'Para rectificar, revisa las marcas Presentada y Corregida y guarda la ficha.'
-        : sessionContext ? '' : 'Guardar tarea aplica el seguimiento y los enlaces de esta ficha.';
+      : sessionContext?.action === 'review' && item.taskPresented ? `Para rectificar, revisa las marcas ${presented} y ${corrected} y guarda la ficha.`
+        : sessionContext ? '' : exam ? 'Guardar examen aplica el seguimiento de esta ficha.' : 'Guardar tarea aplica el seguimiento y los enlaces de esta ficha.';
     $('registry-help').textContent = [help, 'Las notas pendientes de Unidad se conservan.'].filter(Boolean).join(' ');
-    $('registry-save').textContent = schedulingExam() ? 'Guardar programación' : postponing() ? 'Guardar aplazamiento' : 'Guardar tarea';
+    $('registry-save').textContent = schedulingExam() ? 'Guardar programación' : postponing() ? 'Guardar aplazamiento' : saveLabel;
     $('registry-postponement').value = '';
     if (postponing() && source) {
       const select = $('registry-postponement');
@@ -221,7 +228,8 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
       onSaved(current, result, prepared);
       loaded = result; remember(current, result);
       const success = schedulingExam() ? 'Examen programado y confirmado.'
-        : postponing() ? 'Aplazamiento guardado y confirmado.' : 'Tarea guardada y confirmada en GitHub.';
+        : postponing() ? 'Aplazamiento guardado y confirmado.'
+          : current.type === 'exam' ? 'Examen guardado y confirmado en GitHub.' : 'Tarea guardada y confirmada en GitHub.';
       sessionContext = null; fill(); showSessionContext(); onChange(success); confirmed = true;
     } catch (error) {
       if (error instanceof TaskEditError) {

@@ -725,9 +725,12 @@ textarea{resize:vertical;line-height:1.6}
 .workspace .teaching-reset{border:1px solid #b7c9bf;border-radius:3px;padding:0 4px;min-height:18px;color:var(--teal);background:#fffefa;font-size:11px;line-height:1.2}
 .workspace .session-task-code{display:inline-block;max-width:100%;padding:1px 5px;border:1px solid #a6c5e1;border-radius:4px;background:#e4f0ff;color:#184d79;font-size:11px;font-weight:650;overflow-wrap:anywhere}
 .workspace button.session-task-code{min-height:24px;padding:2px 6px;line-height:1.2}
-.workspace button.session-task-code:not(:disabled):hover{border-color:#4278a4;background:#d3e6fb}
+.workspace button.session-task-code.is-task:not(:disabled):hover{border-color:#4278a4;background:#d3e6fb}
 .workspace .session-task-code.is-exam{border-color:#e4b580;background:#fff0df;color:#874608}
+.workspace button.session-task-code.is-exam:not(:disabled):hover{border-color:#b36b25;background:#fbe2c8}
 .workspace .session-task-code.is-postponed{border-color:#b9c9cf;background:#f0f3f4;color:#485d67}
+.workspace .session-preparation-warning{margin-inline-start:4px;color:#a1262e;font-weight:800}
+.workspace .session-preparation-unlinked{margin-inline-start:4px;color:#526570;font-weight:500}
 .workspace .session-add-item{width:24px;height:24px;padding:0;font-size:15px}
 .workspace .activity.activity-task .activity-top{background:#dcecff}
 .workspace .activity.activity-exam .activity-top{background:#ffe1c2}
