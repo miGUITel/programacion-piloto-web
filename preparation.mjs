@@ -1,7 +1,8 @@
 /** RF 28: preparation is derived from resources, never manual session checks. */
 import { sessionPreparation } from './session-preparation.mjs?v=20261109-common-preparation';
-import { taskPreparationGroups, createPreparationTask, taskRemovalIssue } from './preparation-tasks.mjs?v=20261109-common-preparation';
+import { taskPreparationGroups, createPreparationTask, preparationTaskIdentity, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
 import { detachTaskLinks, sameTaskLinks } from './preparation-links.mjs?v=20261109-common-preparation';
+import { applyPreparationResources, mergePreparationResources } from './preparation-resources.mjs?v=20261211-preparation-items';
 import { validateCommonPreparationResources } from './resources.mjs?v=20261109-common-preparation';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
 export const preparationMaterials = ['ppt', 'web', 'tasks', 'exam'];
@@ -18,7 +19,8 @@ export function preparationValues(document) {
     commonResourceRefs: [...(document.unit.commonResourceRefs ?? [])],
     commonResourceExceptions: document.sessions.filter(session => session.useCommonResources === false).map(session => session.id),
     examParts: Object.fromEntries((document.tasks ?? []).filter(task => task.type === 'exam').map(task => [task.id, task.examPart ?? ''])),
-    tasks: Object.fromEntries((document.tasks ?? []).map(task => [task.id, task.preparation ?? ''])), additions: [], removals: [] };
+    tasks: Object.fromEntries((document.tasks ?? []).map(task => [task.id, task.preparation ?? ''])),
+    additions: [], removals: [], taskEdits: [], resourceChanges: [], resourceRemovals: [] };
 }
 
 export function preparationSummary(document, records = []) {
@@ -77,20 +79,14 @@ export function preparationSnapshot(document, values, records = []) {
     if (value) result.unit.resourcePreparation[key] = value; else delete result.unit.resourcePreparation[key];
   }
   if (result.unit.resourcePreparation && !Object.keys(result.unit.resourcePreparation).length) delete result.unit.resourcePreparation;
-  const commonRefs = values.commonResourceRefs ?? original.commonResourceRefs;
+  const selectedCommonRefs = values.commonResourceRefs ?? original.commonResourceRefs;
   const exceptions = values.commonResourceExceptions ?? original.commonResourceExceptions;
-  if (!Array.isArray(commonRefs) || !Array.isArray(exceptions) || new Set(exceptions).size !== exceptions.length
+  if (!Array.isArray(selectedCommonRefs) || !Array.isArray(exceptions) || new Set(exceptions).size !== exceptions.length
     || exceptions.some(id => !result.sessions.some(session => session.id === id))) fail('PREPARATION_INVALID', 'Revisa los materiales comunes y sus excepciones.');
-  if (!equal(commonRefs, original.commonResourceRefs)) {
-    if (commonRefs.length) result.unit.commonResourceRefs = [...commonRefs]; else delete result.unit.commonResourceRefs;
-  }
   for (const session of result.sessions) {
     if (exceptions.includes(session.id)) session.useCommonResources = false;
     else if (session.useCommonResources === false) delete session.useCommonResources;
   }
-  const resourceErrors = [];
-  validateCommonPreparationResources(result, resourceErrors);
-  if (resourceErrors.length) fail('PREPARATION_INVALID', 'Revisa los materiales comunes seleccionados.');
   // Preserve legacy visibility before replacing its former manual preparation gate.
   // V3 approvals are explicit and are never created by a preparation calculation.
   if (document.schemaVersion !== 3) for (const task of result.tasks ?? []) {
@@ -111,6 +107,18 @@ export function preparationSnapshot(document, values, records = []) {
     if (value === original.examParts[task.id]) continue;
     if (value) task.examPart = value; else delete task.examPart;
   }
+  const taskEdits = values.taskEdits ?? [];
+  if (new Set(taskEdits.map(edit => edit.id)).size !== taskEdits.length
+    || taskEdits.some(edit => !document.tasks?.some(task => task.id === edit.id))) {
+    fail('PREPARATION_INVALID', 'Revisa los elementos seleccionados para editar.');
+  }
+  try {
+    for (const edit of taskEdits) {
+      const task = result.tasks.find(task => task.id === edit.id);
+      Object.assign(task, preparationTaskIdentity(document, { ...edit, type: taskType(task) }, edit.id));
+      if (Object.hasOwn(edit, 'resourceRefs')) task.resourceRefs = [...edit.resourceRefs];
+    }
+  } catch (error) { fail('PREPARATION_INVALID', error.message); }
   const removals = values.removals ?? [];
   if (!Array.isArray(removals) || new Set(removals).size !== removals.length || removals.some(id => !document.tasks?.some(task => task.id === id))) fail('PREPARATION_INVALID', 'Revisa los elementos seleccionados para eliminar.');
   for (const id of removals) {
@@ -128,8 +136,20 @@ export function preparationSnapshot(document, values, records = []) {
     catch (error) { fail('PREPARATION_INVALID', error.message); }
     if (!['draft', 'ready'].includes(addition.preparation)) fail('PREPARATION_INVALID', 'Revisa la preparación del nuevo elemento.');
     task.preparation = addition.preparation;
+    if (addition.resourceRefs?.length) task.resourceRefs = [...addition.resourceRefs];
     (result.tasks ??= []).push(task);
   }
+  if (taskEdits.length) {
+    const taskCodes = (result.tasks ?? []).map(task => document.schemaVersion === 3 ? JSON.stringify([task.type, task.code]) : task.code);
+    if (new Set(taskCodes).size !== taskCodes.length) fail('PREPARATION_INVALID', 'Ya existe un elemento con ese código. Revisa la lista.');
+  }
+  const commonRefs = applyPreparationResources(result, values, selectedCommonRefs, fail);
+  if (!equal(commonRefs, original.commonResourceRefs)) {
+    if (commonRefs.length) result.unit.commonResourceRefs = [...commonRefs]; else delete result.unit.commonResourceRefs;
+  }
+  const resourceErrors = [];
+  validateCommonPreparationResources(result, resourceErrors);
+  if (resourceErrors.length) fail('PREPARATION_INVALID', 'Revisa los materiales comunes seleccionados.');
   for (const key of ['tasks', 'exam']) {
     const noAplica = (values.materials[key] ?? original.materials[key]) === 'No aplica';
     if (noAplica) (result.unit.resourcePreparation ??= {})[key] = 'No aplica';
@@ -162,6 +182,7 @@ export function preparePreparationSave(loaded, entry, values, active, records = 
       const original = before.tasks.find(task => task.id === id), local = unitDraft.tasks?.find(task => task.id === id);
       if ((local && !equal(local, original)) || !sameTaskLinks(before, unitDraft, id)) fail('PREPARATION_LOCAL_CONFLICT', 'El elemento que quieres eliminar tiene cambios o vínculos pendientes en Unidad. Revisa su borrador antes de eliminarlo; no se ha enviado ningún cambio.');
     }
+    mergePreparationResources(unitDraft, before, document, values, fail);
     if (values.removals?.length) {
       detachTaskLinks(unitDraft, values.removals);
       unitDraft.tasks = (unitDraft.tasks ?? []).filter(task => !values.removals.includes(task.id));
@@ -184,8 +205,14 @@ export function preparePreparationSave(loaded, entry, values, active, records = 
         if (!target) (unitDraft.tasks ??= []).push(structuredClone(task));
         continue;
       }
-      if (!target && ['approved','preparation','examPart'].some(key => !equal(original?.[key], task[key]))) fail('PREPARATION_LOCAL_CONFLICT', 'La lista de tareas ha cambiado en el borrador de Unidad. Revisa antes de guardar.');
-      if (target) { merge(target, original, task, 'approved'); merge(target, original, task, 'preparation'); merge(target, original, task, 'examPart'); }
+      const fields = ['approved', 'preparation', 'examPart', 'code', 'title'];
+      const remainingRefs = original.resourceRefs?.filter(id => !values.resourceRemovals?.includes(id));
+      const changedRefs = !equal(remainingRefs, task.resourceRefs);
+      if (!target && (changedRefs || fields.some(key => !equal(original[key], task[key])))) fail('PREPARATION_LOCAL_CONFLICT', 'La lista de tareas ha cambiado en el borrador de Unidad. Revisa antes de guardar.');
+      if (target) {
+        for (const key of fields) merge(target, original, task, key);
+        if (changedRefs) merge(target, { resourceRefs: remainingRefs }, task, 'resourceRefs');
+      }
     }
   }
   return { document, unitDraft };

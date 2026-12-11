@@ -22,12 +22,20 @@ export function taskAdditionIssue(document) {
     ? 'Esta UT conserva tareas o exámenes en sus sesiones. Hay que conciliar esa lista antes de añadir elementos oficiales, para conservar su seguimiento.' : '';
 }
 
-export function createPreparationTask(document, input, id) {
-  const issue = taskAdditionIssue(document); if (issue) throw new Error(issue);
-  const code = input.code?.trim(), title = input.title?.trim(), type = input.type;
+export function preparationTaskIdentity(document, input, id) {
+  const previous = document.tasks?.find(task => task.id === id);
+  const code = input.code === previous?.code ? input.code : input.code?.trim();
+  const title = input.title === previous?.title ? input.title : input.title?.trim();
+  const type = input.type;
   if (!['task', 'exam'].includes(type) || !code || /[\r\n]/.test(code) || !title) throw new Error('Indica tipo, código oficial y título.');
   if (document.schemaVersion !== 3 && !(type === 'exam' ? /^\d{2}(?:\d{2}|te|ex|ia)?$/ : /^\d{4}$/).test(code)) throw new Error(type === 'exam' ? 'El código de examen debe tener dos o cuatro cifras, o dos cifras seguidas de te, ex o ia.' : 'El código de tarea debe tener cuatro cifras en esta UT.');
-  if ((document.tasks ?? []).some(task => task.code === code && (document.schemaVersion !== 3 || taskType(task) === type))) throw new Error('Ya existe un elemento con ese código. Revisa la lista antes de añadirlo.');
+  return { code, title };
+}
+
+export function createPreparationTask(document, input, id) {
+  const issue = taskAdditionIssue(document); if (issue) throw new Error(issue);
+  const { code, title } = preparationTaskIdentity(document, input, id), type = input.type;
+  if ((document.tasks ?? []).some(task => task.code === code && (document.schemaVersion !== 3 || taskType(task) === type))) throw new Error('Ya existe un elemento con ese código. Revisa la lista.');
   const ids = [document.unit.id, ...document.sessions.flatMap(session => [session.id, ...session.activities.map(activity => activity.id)]), ...(document.tasks ?? []).map(task => task.id)];
   if (typeof id !== 'string' || !id.trim() || ids.includes(id)) throw new Error('No se ha podido crear una identidad nueva. Vuelve a añadir el elemento.');
   const task = { id, code, title, type, approved: true, preparation: 'draft' };

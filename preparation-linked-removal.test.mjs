@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { preparationSummary, preparationValues, preparationSnapshot, preparePreparationSave } from './preparation.mjs?v=20261102-ppt-guided-icons';
+import { preparationSummary, preparationValues, preparationSnapshot, preparePreparationSave } from './preparation.mjs?v=20261211-preparation-items';
+import { resourcePreparationImpact } from './preparation-resources.mjs?v=20261211-preparation-items';
 import { sessionPreparation } from './session-preparation.mjs?v=20261102-ppt-guided-icons';
 import { detachTaskLinks, taskLinks, removalImpact, removalWarning } from './preparation-links.mjs?v=20261102-ppt-guided-icons';
 import { savePreparationWithLinks } from './preparation-save.mjs?v=20261208-mo-progress';
@@ -64,6 +65,60 @@ test('pending notes survive removal, while changes to the removed task or its li
   const r=preparePreparationSave(loaded,target,v,active);assert.equal(r.unitDraft.sessions[0].activities[0].observations,'Nota pendiente');assert.deepEqual(r.unitDraft.sessions[0].activities[0].taskRefs,[]);
   assert.equal(r.document.sessions[0].activities[0].observations,'Nota original');
   active.draft.sessions[0].activities[0].taskRefs=[];assert.throws(()=>preparePreparationSave(loaded,target,v,active),/vínculos pendientes/);
+});
+
+test('preparation edits item titles and adds a linked resource without overwriting follow-up or other drafts', () => {
+  const document = fixture();
+  document.schemaVersion = 3;
+  const [task, exam] = document.tasks;
+  task.teachingNotes = { feedback: 'Conservar el comentario' };
+  task.resourceRefs = ['p'];
+  const values = preparationValues(document);
+  values.resourceChanges = [{ id: 'help', type: 'web', title: 'Apuntes', location: { kind: 'https', url: 'https://example.org/help' } }];
+  values.taskEdits = [{ id: task.id, code: task.code, title: 'Nuevo título', resourceRefs: ['p', 'help'] }];
+  const target = entry(document);
+  const active = { path: target.path, sha: 'v1', savedDocument: document, draft: structuredClone(document) };
+  active.draft.sessions[0].activities[0].observations = 'Pendiente de guardar';
+  active.draft.tasks[0].task.correctBy = '2099-01-08';
+  active.draft.tasks[1].resourceRefs = ['w'];
+  const prepared = preparePreparationSave({ document, sha: 'v1' }, target, values, active);
+  assert.deepEqual(validateDocument(prepared.document, target), []);
+  assert.deepEqual(prepared.document.tasks[0], { ...task, title: 'Nuevo título', resourceRefs: ['p', 'help'] });
+  assert.deepEqual(prepared.document.tasks[1], exam);
+  assert.deepEqual(prepared.document.sessions, document.sessions);
+  assert.equal(prepared.unitDraft.sessions[0].activities[0].observations, 'Pendiente de guardar');
+  assert.equal(prepared.unitDraft.tasks[0].task.correctBy, '2099-01-08');
+  assert.deepEqual(prepared.unitDraft.tasks[1].resourceRefs, ['w']);
+  active.draft.tasks[0].resourceRefs = ['p', 'w'];
+  assert.throws(() => preparePreparationSave({ document, sha: 'v1' }, target, values, active), /dos cambios distintos/);
+});
+
+test('removing a shared material clears the unit references while preserving tasks, notes and other resources', () => {
+  const document = fixture();
+  document.schemaVersion = 3;
+  document.unit.resourceRefs = ['p', 'w'];
+  document.unit.commonResourceRefs = ['p'];
+  document.tasks[0].resourceRefs = ['p', 'w'];
+  document.sessions[0].activities[0].resourceRefs = ['p', 'w'];
+  const impact = resourcePreparationImpact(document, 'p');
+  assert.deepEqual(impact.tasks, ['0201 · Tarea sintética']);
+  assert.equal(impact.sessions.length, 2);
+  const values = preparationValues(document);
+  values.resourceRemovals = ['p'];
+  const removed = preparationSnapshot(document, values);
+  assert.deepEqual(validateDocument(removed, entry(document)), []);
+  assert.deepEqual(removed.resources, [document.resources[1]]);
+  assert.equal(removed.unit.commonResourceRefs, undefined);
+  assert.deepEqual(removed.unit.resourceRefs, ['w']);
+  assert.deepEqual(removed.tasks[0], { ...document.tasks[0], resourceRefs: ['w'] });
+  assert.deepEqual(removed.sessions[0].resourceRefs, []);
+  assert.deepEqual(removed.sessions[0].activities[0], { ...document.sessions[0].activities[0], resourceRefs: ['w'] });
+  assert.deepEqual(preparationSnapshot(document, { ...values, resourceRemovals: [] }).resources, document.resources);
+  const target = entry(document);
+  const draft = structuredClone(document);
+  draft.sessions[1].resourceRefs.push('p');
+  assert.throws(() => preparePreparationSave({ document, sha: 'v1' }, target, values,
+    { path: target.path, sha: 'v1', savedDocument: document, draft }), /sus vínculos tienen otros cambios pendientes/);
 });
 
 test('warning lists each affected session once, including another unit and the preservation promise',()=>{

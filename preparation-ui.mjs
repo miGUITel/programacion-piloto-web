@@ -1,16 +1,25 @@
-import { preparationMaterials, materialLabels, preparationValues, preparationSummary, preparationSnapshot, assertPreparationRead, preparePreparationSave, PreparationError } from './preparation.mjs?v=20261109-common-preparation';
+import { preparationMaterials, materialLabels, preparationValues, preparationSummary, preparationSnapshot, assertPreparationRead, PreparationError } from './preparation.mjs?v=20261211-preparation-items';
 import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261208-mo-progress';
-import { taskPreparationGroups, taskAdditionIssue, createPreparationTask, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261109-common-preparation';
-import { saveTaskDocument } from './task-edit.mjs?v=20261208-mo-progress';
+import { taskPreparationGroups, taskAdditionIssue, createPreparationTask, preparationTaskIdentity, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
 import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { removalImpact, removalWarning, taskLinks } from './preparation-links.mjs?v=20261109-common-preparation';
-import { savePreparationWithLinks } from './preparation-save.mjs?v=20261208-mo-progress';
-import { isCommonTeachingResource } from './resources.mjs?v=20261109-common-preparation';
+import { savePreparationWithLinks } from './preparation-save.mjs?v=20261211-preparation-items';
+import { isCommonTeachingResource, resourceFromInput, resourceTypes } from './resources.mjs?v=20261211-preparation-items';
+import { resourcePreparationImpact } from './preparation-resources.mjs?v=20261211-preparation-items';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
 import { canScheduleExam } from './task-plan.mjs?v=20261208-rf42';
 const $ = id => document.getElementById(id);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const el = (tag, css = '', text) => { const item = document.createElement(tag); item.className = css; if (text !== undefined) item.textContent = text; return item; };
+const button = (label, run) => {
+  const control = el('button', 'button button-small', label);
+  control.type = 'button'; control.addEventListener('click', run);
+  return control;
+};
+const upsert = (items, item) => {
+  const index = items.findIndex(value => value.id === item.id);
+  if (index < 0) items.push(item); else items[index] = item;
+};
 const examPartOptions = [['', 'Sin asignar'], ['test', 'Test (T)'], ['practical', 'Práctico (P)'], ['both', 'Test y práctico (T/P)']];
 const preparationCounts = summary => `${summary.materials}/4 grupos resueltos · ${summary.sessions}/${summary.total} sesiones activas preparadas`;
 
@@ -22,7 +31,7 @@ export function preparationBadge(document, onClick, records = []) {
   badge.addEventListener('click', onClick); return badge;
 }
 
-export function createPreparationUI({ getState, getActive, unitStore, isBusy, setBusy, canOpen, onSaved, onBlocked, onStateChange, onMessage, onRetry, onOpenUnit, additionIssue = () => '', removalIssue = () => '', makeTaskNotesActions = () => null }) {
+export function createPreparationUI({ getState, getActive, unitStore, isBusy, setBusy, canOpen, onSaved, onBlocked, onStateChange, onMessage, onRetry, onOpenUnit, itemEditor, additionIssue = () => '', removalIssue = () => '', makeTaskNotesActions = () => null }) {
   let loaded = null, entry = null, sourceStore = null, blocked = false, values = null, position = null;
   const confirmations = new Map();
   const records = () => getState().records ?? [];
@@ -31,30 +40,31 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       && (values.removals ?? []).some(id=>taskLinks(record.document,id).length)).map(record=>record.entry)];
     for (const target of targets) onBlocked(target);
   }
-  const newTaskInput = () => ({ type: $('preparation-new-type').value, code: $('preparation-new-code').value, title: $('preparation-new-title').value, sessionId: $('preparation-new-session').value, ...($('preparation-new-type').value === 'exam' ? {examPart: $('preparation-new-exam-part').value} : {}) });
-  const unfinishedTask = () => !$('preparation-task-editor').hidden && Boolean(newTaskInput().code || newTaskInput().title || newTaskInput().sessionId || newTaskInput().examPart);
+  const editingItem = () => itemEditor.isOpen();
   const changed = () => Boolean(loaded && !equal(values, preparationValues(loaded.document)));
-  const pending = () => Boolean(loaded && (blocked || changed() || unfinishedTask()));
+  const pending = () => Boolean(loaded && (blocked || changed() || itemEditor.hasPending()));
   function message(text = '', kind = '') { $('preparation-message').textContent = text; $('preparation-message').className = 'message ' + kind; $('preparation-message').hidden = !text; }
   function availability() {
-    $('preparation-save').disabled = isBusy() || blocked || !changed() || unfinishedTask();
-    $('preparation-close').disabled = isBusy();
-    $('preparation-reload').disabled = isBusy() || !loaded;
-    $('preparation-download').disabled = isBusy() || !loaded;
-    $('preparation-fields').querySelectorAll('select,input,button').forEach(item => { item.disabled = isBusy() || blocked; });
-    $('preparation-task-editor').querySelectorAll('select,input,button').forEach(item => { item.disabled = isBusy() || blocked; });
+    const disabled = isBusy() || blocked || editingItem();
+    $('preparation-save').disabled = disabled || !changed();
+    $('preparation-close').disabled = isBusy() || editingItem();
+    $('preparation-add-item').disabled = disabled || !loaded;
+    $('preparation-reload').disabled = isBusy() || !loaded || editingItem();
+    $('preparation-download').disabled = isBusy() || !loaded || editingItem();
+    $('preparation-fields').querySelectorAll('select,input,button').forEach(item => { item.disabled = disabled; });
     $('preparation-refresh').disabled = isBusy();
     document.querySelectorAll('.preparation-badge').forEach(item => { item.disabled = isBusy(); });
   }
-  function preview() {
+  function preview(snapshot) {
     if (!loaded) return;
     const records = getState().records ?? [];
-    const snapshot = preparationSnapshot(loaded.document, values, records), summary = preparationSummary(snapshot, records);
+    snapshot ??= preparationSnapshot(loaded.document, values, records);
+    const summary = preparationSummary(snapshot, records);
     $('preparation-result').textContent = summary.label;
     $('preparation-result').className = 'preparation-badge preparation-' + summary.state;
     $('preparation-detail').textContent = `${preparationCounts(summary)}${summary.excluded ? ' · '+summary.excluded+' cancelada/s o reprogramada/s fuera del cómputo' : ''}${summary.total ? '' : ' · Falta planificar las sesiones'}${summary.detail ? ' · '+summary.detail : ''}`;
     const exceptions = $('preparation-common-exceptions');
-    if (exceptions) exceptions.hidden = !values.commonResourceRefs.length;
+    if (exceptions) exceptions.hidden = !snapshot.unit.commonResourceRefs?.length;
     renderSessionResourceBand($('preparation-session-band'), snapshot, { records });
     for (const key of ['tasks', 'exam']) {
       const group = summary.groups[key];
@@ -64,23 +74,9 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     }
     availability(); onStateChange();
   }
-  function resetNewTask() {
-    $('preparation-task-editor').hidden = true;
-    $('preparation-new-code').value = ''; $('preparation-new-title').value = ''; $('preparation-new-session').value = '';
-    $('preparation-new-exam-part').value = ''; $('preparation-new-exam-part-label').hidden = true;
-    $('preparation-new-message').textContent = '';
-  }
-  function editNewTask(type, sessionId = '') {
-    if (isBusy() || blocked || unfinishedTask()) return;
-    resetNewTask(); $('preparation-new-type').value = type; $('preparation-task-editor').hidden = false;
-    $('preparation-new-session').value = sessionId;
-    $('preparation-new-exam-part-label').hidden = type !== 'exam';
-    $('preparation-task-editor').scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    $('preparation-new-code').focus(); availability();
-  }
-  function renderTaskLists() {
+  function renderTaskLists(snapshot) {
     const root = $('preparation-task-lists'); root.replaceChildren();
-    const snapshot = preparationSnapshot(loaded.document, values), groups = taskPreparationGroups(snapshot);
+    const groups = taskPreparationGroups(snapshot);
     const issue = taskAdditionIssue(snapshot) || additionIssue(entry);
     for (const [key, type, name] of [['tasks', 'task', 'Tareas'], ['exam', 'exam', 'Exámenes']]) {
       const group = el('fieldset', 'preparation-task-group'); group.append(el('legend', '', name));
@@ -115,19 +111,16 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
           });
           partLabel.append(select); row.append(partLabel);
         }
-        const remove = el('button', 'button button-small preparation-remove', 'Eliminar'); remove.type = 'button';
-        remove.setAttribute('aria-label', `Eliminar ${type === 'task' ? 'tarea' : 'examen'} ${task.code} · ${task.title}`);
-        remove.addEventListener('click', () => {
-          if (isBusy() || blocked) return;
-          const added = values.additions.some(item => item.id === task.id);
-          const problem = added ? '' : taskRemovalIssue(loaded.document, task.id) || removalIssue(entry, task.id);
-          if (problem) { message(problem, 'warning'); return; }
-          if (!added && !window.confirm(removalWarning(loaded.document,task,records()))) return;
-          if (!added) confirmations.set(task.id,removalImpact(loaded.document,task.id,records()));
-          if (added) values.additions = values.additions.filter(item => item.id !== task.id); else values.removals.push(task.id);
-          renderTaskLists(); preview(); message(added ? 'Elemento nuevo retirado del borrador.' : 'Eliminación pendiente. Puedes deshacerla o pulsar Guardar preparación para confirmarla.');
+        const edit = button('Editar', () => openItem({ id: task.id, origin: edit }));
+        edit.id = 'preparation-edit-task-' + task.id;
+        edit.setAttribute('aria-label', `Editar ${type === 'task' ? 'tarea' : 'examen'} ${task.code} · ${task.title}`);
+        const remove = button('Eliminar', () => {
+          if (isBusy() || blocked || editingItem()) return;
+          try { removeTask(task); } catch (error) { message(error.message, 'warning'); }
         });
-        row.append(remove); group.append(row);
+        remove.className += ' preparation-remove';
+        remove.setAttribute('aria-label', `Eliminar ${type === 'task' ? 'tarea' : 'examen'} ${task.code} · ${task.title}`);
+        row.append(edit, remove); group.append(row);
       }
       for (const task of (loaded.document.tasks ?? []).filter(task => values.removals.includes(task.id) && taskType(task) === type)) {
         const row = el('div', 'preparation-task preparation-removed'); row.append(el('span', '', `${task.code} · ${task.title} · Se eliminará al guardar`));
@@ -136,7 +129,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
           if (isBusy() || blocked) return;
           const next = { ...values, materials: { ...values.materials }, removals: values.removals.filter(id => id !== task.id) };
           if (next.materials[key] === 'No aplica') next.materials[key] = loaded.document.unit.resourcePreparation?.[key] ?? '';
-          try { preparationSnapshot(loaded.document, next); values = next; confirmations.delete(task.id); renderTaskLists(); preview(); message('Eliminación deshecha.'); }
+          try { setValues(next, 'Eliminación deshecha.'); confirmations.delete(task.id); }
           catch (error) { message(error.message, 'warning'); }
         });
         row.append(undo); group.append(row);
@@ -151,20 +144,15 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
         select.addEventListener('change', () => { values.materials[key] = select.value; preview(); });
         label.append(select); group.append(label);
       }
-      if (!issue) {
-        const add = el('button', 'button', type === 'task' ? 'Añadir tarea' : 'Añadir examen'); add.type = 'button';
-        add.addEventListener('click', () => editNewTask(type)); group.append(add);
-      }
       root.append(group);
     }
     if (issue) root.append(el('p', 'message warning', issue));
   }
-  function commonMaterials() {
+  function commonMaterials(snapshot) {
     const fieldset = el('fieldset'); fieldset.append(el('legend', '', 'Materiales comunes'));
-    const document = loaded.document;
-    const resources = (document.resources ?? []).filter(isCommonTeachingResource);
+    const resources = (snapshot.resources ?? []).filter(isCommonTeachingResource);
     if (!resources.length) {
-      fieldset.append(el('p', 'scope-note', 'Añade una PPT, Web o apuntes en Recursos para poder compartirlos entre sesiones.'));
+      fieldset.append(el('p', 'scope-note', 'Usa + para añadir una PPT, Web o apuntes comunes a las sesiones.'));
       return fieldset;
     }
     fieldset.append(el('p', 'scope-note', 'Los materiales seleccionados se aplican a las sesiones de la unidad, salvo las excepciones que marques.'));
@@ -174,20 +162,169 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       input.addEventListener('change', () => { change(input.checked); preview(); });
       label.append(input, el('span', '', text)); return label;
     }
-    for (const resource of resources) fieldset.append(checkbox(resource.title, values.commonResourceRefs.includes(resource.id), checked => {
+    for (const resource of resources) fieldset.append(checkbox(resource.title, snapshot.unit.commonResourceRefs?.includes(resource.id), checked => {
       values.commonResourceRefs = checked ? [...values.commonResourceRefs, resource.id] : values.commonResourceRefs.filter(id => id !== resource.id);
     }));
     const exceptions = el('details'); exceptions.id = 'preparation-common-exceptions';
     exceptions.append(el('summary', '', 'Sesiones que no usan materiales comunes'));
-    for (const session of document.sessions) exceptions.append(checkbox(`${sessionDisplayLabel(document, session, records())} · ${session.activities[0]?.title ?? session.date}`, values.commonResourceExceptions.includes(session.id), checked => {
+    for (const session of snapshot.sessions) exceptions.append(checkbox(`${sessionDisplayLabel(snapshot, session, records())} · ${session.activities[0]?.title ?? session.date}`, values.commonResourceExceptions.includes(session.id), checked => {
       values.commonResourceExceptions = checked ? [...values.commonResourceExceptions, session.id] : values.commonResourceExceptions.filter(id => id !== session.id);
     }));
     fieldset.append(exceptions); return fieldset;
   }
+  function renderResources(snapshot) {
+    const root = $('preparation-resources');
+    root.replaceChildren(el('legend', '', 'Recursos de la UT'));
+    for (const resource of snapshot.resources ?? []) {
+      const row = el('div', 'preparation-task');
+      const edit = button('Editar', () => openItem({ id: resource.id, material: true, origin: edit }));
+      edit.id = 'preparation-edit-resource-' + resource.id;
+      edit.setAttribute('aria-label', `Editar recurso ${resource.title}`);
+      const label = el('span', '', resource.title);
+      label.append(el('span', 'scope-note', resourceTypes[resource.type]));
+      row.append(label, edit); root.append(row);
+    }
+    for (const resource of (loaded.document.resources ?? []).filter(item => values.resourceRemovals.includes(item.id))) {
+      const row = el('div', 'preparation-task preparation-removed');
+      const undo = button('Deshacer', () => {
+        try {
+          setValues({ ...values, resourceRemovals: values.resourceRemovals.filter(id => id !== resource.id) }, 'Eliminación deshecha.');
+        } catch (error) { message(error.message, 'warning'); }
+      });
+      undo.setAttribute('aria-label', `Deshacer eliminación de ${resource.title}`);
+      row.append(el('span', '', `${resource.title} · Se eliminará al guardar`), undo); root.append(row);
+    }
+    root.hidden = !snapshot.resources?.length && !values.resourceRemovals.length;
+  }
+  function refreshLists(snapshot = preparationSnapshot(loaded.document, values, records())) {
+    const common = $('preparation-common-materials');
+    const exceptionsOpen = $('preparation-common-exceptions')?.open;
+    common.replaceChildren(commonMaterials(snapshot));
+    if (exceptionsOpen && $('preparation-common-exceptions')) $('preparation-common-exceptions').open = true;
+    renderTaskLists(snapshot);
+    renderResources(snapshot);
+    preview(snapshot);
+  }
+  function setValues(next, feedback) {
+    const snapshot = preparationSnapshot(loaded.document, next, records());
+    values = next;
+    refreshLists(snapshot);
+    message(feedback);
+  }
+  function stageTaskEdit(next, task, fields) {
+    const added = next.additions.find(item => item.id === task.id);
+    if (added) { Object.assign(added, fields); return; }
+    const before = loaded.document.tasks.find(item => item.id === task.id);
+    const edit = { id: task.id, code: task.code, title: task.title, ...next.taskEdits.find(item => item.id === task.id), ...fields };
+    if (equal(edit.resourceRefs, before.resourceRefs ?? [])) delete edit.resourceRefs;
+    if (edit.code === before.code && edit.title === before.title && !Object.hasOwn(edit, 'resourceRefs')) {
+      next.taskEdits = next.taskEdits.filter(item => item.id !== task.id);
+    } else upsert(next.taskEdits, edit);
+  }
+  function stageResourceRefs(next, task, refs) {
+    if (equal(task.resourceRefs ?? [], refs)) return;
+    const previous = next.additions.find(item => item.id === task.id)?.resourceRefs
+      ?? next.taskEdits.find(item => item.id === task.id)?.resourceRefs
+      ?? loaded.document.tasks?.find(item => item.id === task.id)?.resourceRefs ?? [];
+    const selected = new Set(refs);
+    // Keep associations to resources whose removal can still be undone.
+    const keep = previous.filter(id => selected.delete(id) || next.resourceRemovals.includes(id));
+    stageTaskEdit(next, task, { resourceRefs: [...keep, ...selected] });
+  }
+  function stageTask(next, snapshot, item, input) {
+    const added = next.additions.find(task => task.id === item?.id);
+    if ((!item || added) && position?.examSessionId && input.type === 'exam' && input.sessionId
+      && !canScheduleExam(snapshot.sessions.find(session => session.id === input.sessionId))) {
+      throw new Error('Elige una sesión vigente por impartir para programar este examen.');
+    }
+    if (!item) {
+      const issue = additionIssue(entry);
+      if (issue) throw new Error(issue);
+      const task = createPreparationTask(snapshot, input, `${entry.unitId}-item-${crypto.randomUUID()}`);
+      task.preparation = input.preparation;
+      if (input.resourceIds.length) task.resourceRefs = input.resourceIds;
+      next.additions.push(task);
+      return;
+    }
+    const identity = preparationTaskIdentity(snapshot, input, item.id);
+    stageTaskEdit(next, item, identity);
+    stageResourceRefs(next, item, input.resourceIds);
+    if (added) {
+      added.preparation = input.preparation;
+      if (input.examPart) added.examPart = input.examPart; else delete added.examPart;
+      if (input.sessionId) added.presentation = { sessionId: input.sessionId }; else delete added.presentation;
+    } else {
+      if (item.preparation || input.preparation === 'ready') next.tasks[item.id] = input.preparation;
+      if (input.type === 'exam') next.examParts[item.id] = input.examPart;
+    }
+  }
+  function stageResource(next, snapshot, item, input) {
+    const resource = resourceFromInput(input, item?.id ?? `resource-${crypto.randomUUID()}`, item, { allowMissingDestination: true });
+    const original = loaded.document.resources?.find(resource => resource.id === item?.id);
+    if (equal(resource, original)) next.resourceChanges = next.resourceChanges.filter(item => item.id !== resource.id);
+    else upsert(next.resourceChanges, resource);
+    if (isCommonTeachingResource(resource) && input.common !== next.commonResourceRefs.includes(resource.id)) {
+      next.commonResourceRefs = input.common ? [...next.commonResourceRefs, resource.id] : next.commonResourceRefs.filter(id => id !== resource.id);
+    }
+    for (const task of snapshot.tasks ?? []) {
+      const refs = task.resourceRefs ?? [], selected = input.taskIds.includes(task.id);
+      if (selected !== refs.includes(resource.id)) stageResourceRefs(next, task, selected ? [...refs, resource.id] : refs.filter(id => id !== resource.id));
+    }
+  }
+  function removeTask(task) {
+    const added = values.additions.some(item => item.id === task.id);
+    const issue = added ? '' : taskRemovalIssue(loaded.document, task.id) || removalIssue(entry, task.id);
+    if (issue) throw new Error(issue);
+    const warning = added ? `¿Retirar «${task.title}» del borrador?` : removalWarning(loaded.document, task, records());
+    if (!window.confirm(warning)) return false;
+    const next = structuredClone(values);
+    if (added) next.additions = next.additions.filter(item => item.id !== task.id);
+    else next.removals.push(task.id);
+    setValues(next, added ? 'Elemento nuevo retirado del borrador.' : 'Eliminación pendiente. Puedes deshacerla o confirmarla con Guardar preparación.');
+    if (!added) confirmations.set(task.id, removalImpact(loaded.document, task.id, records()));
+    return true;
+  }
+  function removeResource(snapshot, resource) {
+    const { tasks, sessions } = resourcePreparationImpact(snapshot, resource.id, records());
+    const affected = [
+      tasks.length ? `Tareas o exámenes asociados: ${tasks.join(', ')}.` : '',
+      sessions.length ? `Sesiones afectadas: ${sessions.join(', ')}.` : '',
+    ].filter(Boolean);
+    if (!window.confirm([`¿Retirar «${resource.title}» y sus vínculos de la UT?`, ...affected, 'El archivo o enlace de destino se conserva.'].join('\n'))) return false;
+    const next = structuredClone(values);
+    const saved = loaded.document.resources?.some(item => item.id === resource.id);
+    if (saved) next.resourceRemovals.push(resource.id);
+    else {
+      next.resourceChanges = next.resourceChanges.filter(item => item.id !== resource.id);
+      next.commonResourceRefs = next.commonResourceRefs.filter(id => id !== resource.id);
+      for (const task of snapshot.tasks ?? []) if (task.resourceRefs?.includes(resource.id)) {
+        stageResourceRefs(next, task, task.resourceRefs.filter(id => id !== resource.id));
+      }
+    }
+    setValues(next, saved ? 'Eliminación pendiente. Puedes deshacerla o confirmarla con Guardar preparación.' : 'Recurso nuevo retirado del borrador.');
+    return true;
+  }
+  function openItem({ id, material = false, sessionId, origin } = {}) {
+    if (!loaded || isBusy() || blocked || editingItem()) return;
+    const snapshot = preparationSnapshot(loaded.document, values, records());
+    const item = (material ? snapshot.resources : snapshot.tasks)?.find(item => item.id === id);
+    if (id && !item) return;
+    const session = !material && snapshot.sessions.find(session => session.id === item?.presentation?.sessionId);
+    itemEditor.open({
+      entry, item, material, sessionId, origin, document: snapshot,
+      isNew: values.additions.some(task => task.id === id),
+      detail: session ? `Sesión prevista: ${sessionDisplayLabel(snapshot, session, records())} · ${session.date}` : '',
+      apply(input, resource) {
+        const next = structuredClone(values);
+        if (resource) stageResource(next, snapshot, item, input); else stageTask(next, snapshot, item, input);
+        setValues(next, 'Cambios aplicados al borrador. Pulsa Guardar preparación para confirmarlos.');
+      },
+      remove: item ? () => material ? removeResource(snapshot, item) : removeTask(item) : null,
+    });
+  }
   function fill() {
     confirmations.clear();
     values = preparationValues(loaded.document);
-    resetNewTask();
     const fields = $('preparation-fields'); fields.replaceChildren();
     const materials = el('fieldset', 'preparation-materials'); materials.append(el('legend', '', 'Materiales'));
     for (const key of preparationMaterials) {
@@ -202,19 +339,17 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       select.value = values.materials[key]; select.addEventListener('change', () => { values.materials[key] = select.value; preview(); });
       label.append(select); materials.append(label);
     }
-    fields.append(materials, commonMaterials());
+    const common = el('div'); common.id = 'preparation-common-materials';
+    fields.append(materials, common);
     const tasks = el('div', 'preparation-task-lists'); tasks.id = 'preparation-task-lists';
     const sessions = el('fieldset', 'preparation-sessions'); sessions.append(el('legend', '', 'Sesiones'));
     if (!loaded.document.sessions.length) sessions.append(el('p', 'scope-note', 'Esta UT todavía no tiene sesiones.'));
     sessions.append(el('p','scope-note','Indicador automático por recursos. Color aclarado: falta preparación o vincular recursos.'));
     const scroll=el('div','unit-bands');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Preparación automática de sesiones; desliza para ver todas');
     const band=el('ol','session-band');band.id='preparation-session-band';scroll.append(band);sessions.append(scroll);
-    fields.append(sessions);
-    fields.append(tasks);renderTaskLists();
-    const select = $('preparation-new-session'); select.replaceChildren();
-    const empty = el('option', '', 'Sin sesión asignada'); empty.value = ''; select.append(empty);
-    for (const session of loaded.document.sessions) { const option = el('option', '', `S${session.number} · ${session.date} · ${session.activities[0]?.title || 'Sesión'}`); option.value = session.id; select.append(option); }
-    preview();
+    const resources = el('fieldset'); resources.id = 'preparation-resources';
+    fields.append(sessions, tasks, resources);
+    refreshLists();
   }
   async function open(target, { reloading = false, taskId, examSessionId, focusId } = {}) {
     if (isBusy() || (!reloading && ($('preparation-dialog').open || !canOpen()))) return;
@@ -244,20 +379,19 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       }
       const issue = taskAdditionIssue(loaded.document) || additionIssue(entry);
       if (issue) message(issue, 'warning');
-      else editNewTask('exam', examSessionId);
-      onStateChange();
+      else openItem({ sessionId: examSessionId, origin: $('preparation-add-item') });
     }
   }
-  function clear() { loaded = null; entry = null; values = null; sourceStore = null; blocked = false; resetNewTask(); $('preparation-dialog').close(); $('preparation-fields').replaceChildren(); $('preparation-title').textContent = ''; $('preparation-result').textContent = ''; $('preparation-detail').textContent = ''; message(); }
+  function clear() { loaded = null; entry = null; values = null; sourceStore = null; blocked = false; itemEditor.clear(); $('preparation-dialog').close(); $('preparation-fields').replaceChildren(); $('preparation-title').textContent = ''; $('preparation-result').textContent = ''; $('preparation-detail').textContent = ''; message(); }
   function close() {
-    if (isBusy() || (pending() && !window.confirm('Hay cambios de preparación sin guardar. ¿Descartarlos y cerrar?'))) return;
+    if (isBusy() || editingItem() || (pending() && !window.confirm('Hay cambios de preparación sin guardar. ¿Descartarlos y cerrar?'))) return;
     clear(); onStateChange(); render();
     const focus = position?.focus?.isConnected ? position.focus : position?.focusId && $(position.focusId);
     focus?.focus({ preventScroll: true });
     if (position) window.scrollTo({ left: position.x, top: position.y, behavior: 'instant' }); position = null;
   }
   $('preparation-form').addEventListener('submit', async event => {
-    event.preventDefault(); if (isBusy() || blocked || !changed() || unfinishedTask()) return;
+    event.preventDefault(); if (isBusy() || blocked || editingItem() || !changed()) return;
     let confirmed = false;
     setBusy(true);
     try {
@@ -280,38 +414,13 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       else { const feedback = saveErrorFeedback(error); blocked = feedback.requiresReload || error.code === 'HTTP_422'; if (blocked) blockRemovalTargets(); message(feedback.message + ' [' + feedback.code + ']', feedback.kind); }
     } finally { setBusy(false); availability(); onStateChange(); if (confirmed) close(); }
   });
-  for (const id of ['preparation-new-code', 'preparation-new-title', 'preparation-new-session', 'preparation-new-exam-part']) $(id).addEventListener('input', () => { availability(); onStateChange(); });
-  $('preparation-new-type').addEventListener('change', () => {
-    const exam = $('preparation-new-type').value === 'exam';
-    $('preparation-new-exam-part-label').hidden = !exam;
-    if (!exam) $('preparation-new-exam-part').value = '';
-    availability(); onStateChange();
-  });
-  $('preparation-new-cancel').addEventListener('click', () => { if (isBusy()) return; resetNewTask(); availability(); onStateChange(); });
-  $('preparation-new-add').addEventListener('click', () => {
-    if (!loaded || isBusy() || blocked) return;
-    try {
-      const issue = additionIssue(entry); if (issue) throw new Error(issue);
-      const snapshot = preparationSnapshot(loaded.document, values);
-      const task = createPreparationTask(snapshot, newTaskInput(), `${entry.unitId}-item-${crypto.randomUUID()}`);
-      if (position?.examSessionId && task.type === 'exam' && task.presentation) {
-        if (!canScheduleExam(snapshot.sessions.find(session => session.id === task.presentation.sessionId))) {
-          throw new Error('Elige una sesión vigente por impartir para programar este examen.');
-        }
-      }
-      values.additions.push(task);
-      const key = task.type === 'exam' ? 'exam' : 'tasks';
-      if (values.materials[key] === 'No aplica') values.materials[key] = 'Sin mirar';
-      resetNewTask(); renderTaskLists(); preview();
-      message('Elemento añadido al borrador. Pulsa Guardar preparación para incorporarlo a la lista oficial.');
-    } catch (error) { $('preparation-new-message').textContent = error.message; }
-  });
+  $('preparation-add-item').addEventListener('click', event => openItem({ origin: event.currentTarget }));
   $('preparation-close').addEventListener('click', close);
   $('preparation-dialog').addEventListener('cancel', event => { event.preventDefault(); close(); });
   $('preparation-reload').addEventListener('click', async () => { if (!entry || isBusy() || (pending() && !window.confirm('Descarga el borrador si quieres conservarlo. ¿Descartarlo y revisar GitHub?'))) return; await open(entry, { reloading: true }); });
   $('preparation-download').addEventListener('click', () => {
     if (!loaded || isBusy()) return;
-    const data = { moduleCode: entry.moduleCode, unitCode: entry.unitCode, path: entry.path, baseSha: loaded.sha, preparation: values, ...(unfinishedTask() ? { unfinishedTask: newTaskInput() } : {}) };
+    const data = { moduleCode: entry.moduleCode, unitCode: entry.unitCode, path: entry.path, baseSha: loaded.sha, preparation: values };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json;charset=utf-8' }));
     const link = el('a'); link.href = url; link.download = `${entry.moduleCode}-${entry.unitCode}-borrador-preparacion.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
@@ -358,7 +467,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       if (!loaded || !entry || entry.path !== task.entry.path || !$('preparation-dialog').open) return;
       if (!equal(loaded.document, baseDocument)) throw Error('El borrador de preparación necesita conciliar sus notas. Se conserva íntegro.');
       loaded = { ...result, document: structuredClone(result.document) };
-      renderTaskLists(); preview();
+      refreshLists();
     },
     clear() { clear(); position = null; $('unit-preparation').replaceChildren(); $('preparation-list').replaceChildren(); $('preparation-module').replaceChildren(); $('preparation-status').value = ''; $('preparation-count').textContent = ''; $('preparation-scope').textContent = ''; } };
 }

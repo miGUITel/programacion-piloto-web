@@ -7,15 +7,15 @@ import { MeetingReader } from './meeting-reader.mjs?v=20261208-mo-progress';
 import { createMeetingWorkspace } from './meeting-workspace-ui.mjs?v=20261208-mo-progress';
 import { createMeetingWorkUI } from './meeting-work-ui.mjs?v=20261208-mo-progress';
 import { createMeetingTaskListUI } from './meeting-task-list-ui.mjs?v=20261109-common-preparation';
-import { createResourcesUI } from './resources-ui.mjs?v=20261208-mo-progress';
+import { createResourcesUI } from './resources-ui.mjs?v=20261211-preparation-items';
 import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261208-mo-progress';
-import { renderTaskBand } from './task-band-ui.mjs?v=20261128-rf44';
+import { renderTaskBand } from './task-band-ui.mjs?v=20261211-activity-sheet';
 import { validateCatalog, validateDocument, summarize, isValidDate, GithubStore, saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { createSuggestionsUI } from './suggestions-ui.mjs?v=20261109-common-preparation';
 import { createGeneralNotesUI } from './general-notes-ui.mjs?v=20261208-mo-progress';
 import { orderedUnits, unitLabel, madridToday, presentationPeriods, compactSessionHeaders, globalSessionExpansion, calendarCurrentUnits } from './unit-tools.mjs?v=20261208-mo-progress';
 import { sessionRowResources } from './session-resource-defaults.mjs?v=20261109-common-preparation';
-import { createResourceIcon, createRowResourcesUI } from './row-resources-ui.mjs?v=20261202-rf40';
+import { createResourceIcon, createRowResourcesUI } from './row-resources-ui.mjs?v=20261211-preparation-items';
 import { eventTypes, setSessionEventType, activityEventType, activityEventTypes, taskProgress, sessionTaskTargets, moduleTimeline, unitExamReminders, setExamAnnouncement } from './teaching.mjs?v=20261208-rf42';
 import { libraryIntegrity } from './model-v3.mjs?v=20261109-common-preparation';
 import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261208-mo-progress';
@@ -23,14 +23,15 @@ import { createModuleViews } from './module-views-ui.mjs?v=20261208-mo-progress'
 import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261208-mo-progress';
 import { canScheduleExam, examSchedulingChoices, hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261208-rf42-ficha';
 import { createTaskPresentationUI, chooseSessionItem } from './task-presentation-ui.mjs?v=20261208-mo-progress';
-import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261211-session-preparation';
+import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261211-preparation-items';
 import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261208-mo-progress';
 import { createModuleProfileUI } from './module-profile-ui.mjs?v=20261111-followup';
 import { renderUnitInformation, sessionInformationLines } from './unit-information.mjs?v=20261109-common-preparation';
 import { createUnitCurriculumUI } from './unit-curriculum-ui.mjs?v=20261111-followup';
 import { followupCurriculum, unitFollowupAlerts } from './student-followup.mjs?v=20261113-followup';
 import { createStudentFollowupUI } from './student-followup-ui.mjs?v=20261113-ra-overview';
-import { createPreparationUI } from './preparation-ui.mjs?v=20261208-mo-progress';
+import { createPreparationUI } from './preparation-ui.mjs?v=20261211-preparation-items';
+import { createPreparationItemUI } from './preparation-item-ui.mjs?v=20261211-preparation-items';
 import { createSessionEditorUI, bindSessionEditRow } from './session-editor-ui.mjs?v=20261208-mo-progress';
 
 const $ = (id) => document.getElementById(id);
@@ -187,6 +188,8 @@ function updateSaveState() {
   preparationUI.availability();
   sessionEditorUI.availability();
   resourcesUI.availability();
+  registryUI.availability();
+  preparationItemUI.availability();
   taskNotesUI.availability();
   unitCurriculumUI.updateAvailability();
   $('resume-task-notes').hidden = !taskNotesUI.hasPending();
@@ -719,6 +722,13 @@ function makeTaskNotesActions(task) {
 }
 
 function restoreTaskEditorPosition(position) {
+  if (position?.bandControlId) {
+    window.scrollTo({ left: position.x, top: position.y, behavior: 'instant' });
+    const band = $('task-band').closest('.unit-bands');
+    band.scrollLeft = position.bandLeft;
+    ($(position.bandControlId) ?? band).focus({ preventScroll: true });
+    return;
+  }
   if (position?.sessionControlId) {
     window.scrollTo({ left: position.x, top: position.y, behavior: 'instant' });
     const index = position.sessionControlId.split('-').at(-1);
@@ -778,7 +788,17 @@ function officialTaskRow(task, entry) {
 }
 
 function openSessionTask(task, session, action, focusId, entry = activeEntry) {
-  return registryUI.openSession(officialTaskRow(task, entry), { action, sessionId: session.id, focusId });
+  return registryUI.openFromUnit(officialTaskRow(task, entry), { action, sessionId: session.id, focusId });
+}
+
+function openBandTask(id, focusId) {
+  const task = draft?.tasks?.find(item => item.id === id);
+  if (busy || !task) return;
+  const actual = task.taskPresented ? task.task?.presentedSessionId : undefined;
+  const session = draft.sessions.find(item => item.id === (actual || task.presentation?.sessionId));
+  if (!session || excludedSession(session)) return registryUI.openFromUnit(officialTaskRow(task, activeEntry), { focusId });
+  const canPresent = taskPresentationChoices(session, draft, 'present').some(item => item.id === id);
+  return openSessionTask(task, session, canPresent ? 'present' : 'review', focusId);
 }
 
 function requestAdditionalTask(session, focusId) {
@@ -1148,7 +1168,7 @@ function renderFollowupControls() {
   opener.title = raTitle;
   opener.setAttribute('aria-label', raTitle);
   renderTaskBand($('task-band-section'), $('task-band'), draft, {
-    resourceUI: rowResourcesUI, isBusy: () => busy, onManage: () => resourcesUI.open('unit'),
+    isBusy: () => busy, onOpen: openBandTask,
   });
 }
 
@@ -1756,7 +1776,13 @@ const presentationUI = createTaskPresentationUI({
   },
   onClose(focusId) { if (draft) renderSessions(); if (focusId) $(focusId)?.focus({ preventScroll: true }); }
 });
+const preparationItemUI = createPreparationItemUI({
+  isBusy: () => busy, onStateChange: updateSaveState,
+  makeResourceLink: (resource, code, label) => rowResourcesUI.link(resource, code, label, null, { ownDestination: true }),
+});
 const registryUI = createTaskRegistryUI({ isBusy: () => busy, setBusy, onStateChange: updateSaveState,
+  isPreparationItemOpen: preparationItemUI.isOpen,
+  makeResourceLink: (resource, code, label) => rowResourcesUI.link(resource, code, label),
   canOpen(task) {
     if (libraryIntegrity([...libraryRecords(), ...registryUI.records()]).some(issue => issue.code === 'DUPLICATE_TASK' && issue.moduleCode === task.entry.moduleCode && issue.taskId === (task.officialTaskId || task.registryTaskId))) {
       message('workspace-message', 'Esta tarea aparece en más de un documento. Revisa su conciliación antes de editarla.', 'warning'); return false;
@@ -1788,9 +1814,13 @@ const registryUI = createTaskRegistryUI({ isBusy: () => busy, setBusy, onStateCh
       message('workspace-message', 'Revisa la versión de esta unidad antes de guardar. Sus notas pendientes se conservan; puedes descargar el borrador.', 'warning');
     }
   },
-  capturePosition: origin => origin?.focusId
-    ? { x: window.scrollX, y: window.scrollY, sessionControlId: origin.focusId }
-    : moduleViews.capturePosition(),
+  capturePosition(origin) {
+    if (!origin?.focusId) return moduleViews.capturePosition();
+    const position = { x: window.scrollX, y: window.scrollY };
+    return origin.focusId.startsWith('task-band-')
+      ? { ...position, bandControlId: origin.focusId, bandLeft: $('task-band').closest('.unit-bands').scrollLeft }
+      : { ...position, sessionControlId: origin.focusId };
+  },
   restorePosition: restoreTaskEditorPosition,
   onChange(content, kind) {
     const position = moduleViews.capturePosition();
@@ -1883,7 +1913,7 @@ const unitCurriculumUI = createUnitCurriculumUI({
   onStateChange: updateSaveState,
 });
 const preparationUI = createPreparationUI({
-  makeTaskNotesActions,
+  makeTaskNotesActions, itemEditor: preparationItemUI,
   getState: () => ({ catalog, records: libraryRecords(), activeEntry, draft, ready: moduleContextReady }),
   getActive: () => activeEntry && ({ path: activeEntry.path, sha: originalSha, savedDocument, draft, blocked: blockedSave }),
   unitStore(entry) { const candidate = documentStores.get(entry.path) ?? connection.forDocument(entry); documentStores.set(entry.path, candidate); return candidate; },
@@ -1938,6 +1968,11 @@ const sessionEditorUI = createSessionEditorUI({
     if (position) window.scrollTo({ left: position.x, top: position.y, behavior: 'instant' });
   },
 });
+function canOpenActivityResource(origin) {
+  const fromActivity = Boolean(origin?.closest('#registry-dialog'));
+  return (!registryUI.isOpen() || fromActivity)
+    && (!preparationUI.isOpen() || preparationItemUI.isOpen() && fromActivity);
+}
 const resourcesUI = createResourcesUI({
   makeResourceLink: (resource, code, label) => rowResourcesUI.link(resource, code, label),
   onModuleResourcesChange: () => { if (draft) renderSessions(); },
@@ -1945,7 +1980,9 @@ const resourcesUI = createResourcesUI({
   getState: () => ({ entry: activeEntry, document: draft }),
   getActive: () => activeEntry && ({ path: activeEntry.path, sha: originalSha, savedDocument, draft, blocked: blockedSave }),
   unitStore(entry) { const candidate = documentStores.get(entry.path) ?? connection.forDocument(entry); documentStores.set(entry.path,candidate); return candidate; },
-  canOpen: () => Boolean(connection && draft) && !$('editor').open && !presentationUI.isOpen() && !(registryUI.isOpen() || taskNotesUI.isOpen()) && !preparationUI.isOpen() && !sessionEditorUI.isOpen() && !generalNotesUI.isOpen() && !generalNotesUI.hasPending() && !$('suggestions-dialog').open && !$('module-profile-dialog').open,
+  canOpen: origin => Boolean(connection && draft) && !$('editor').open && !presentationUI.isOpen() && !taskNotesUI.isOpen()
+    && canOpenActivityResource(origin) && !sessionEditorUI.isOpen()
+    && !generalNotesUI.isOpen() && !generalNotesUI.hasPending() && !$('suggestions-dialog').open && !$('module-profile-dialog').open,
   onMessage: (content,kind) => message('workspace-message',content,kind),
   onSaved(entry,result,prepared) {
     savedDocument = copy(result.document); originalSha = result.sha; draft = prepared.unitDraft;
@@ -1958,8 +1995,10 @@ const resourcesUI = createResourcesUI({
 const rowResourcesUI = createRowResourcesUI({
   getModuleResources: code => resourcesUI.moduleResources(code),
   isBusy: () => busy,
-  canOpen: () => Boolean(connection && draft) && !document.querySelector('dialog[open]:not(.row-resource-picker)'),
-  openPrivate: resource => resourcesUI.openPrivate(resource),
+  canOpen: origin => Boolean(connection && draft)
+    && !document.querySelector('dialog[open]:not(.row-resource-picker):not(#registry-dialog):not(#preparation-dialog)')
+    && canOpenActivityResource(origin),
+  openPrivate: (resource, origin) => resourcesUI.openPrivate(resource, origin),
 });
 $('unit-moodle-course').append(createResourceIcon('moodle'));
 const replanningUI = createReplanningUI({

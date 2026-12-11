@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateDocument, validateTaskRegistry } from './core.mjs?v=20261208-mo-progress';
-import { preparationValues, preparationSnapshot, preparePreparationSave } from './preparation.mjs?v=20261102-ppt-guided-icons';
-import { createPreparationTask } from './preparation-tasks.mjs?v=20261102-ppt-guided-icons';
-import { createPreparationUI } from './preparation-ui.mjs?v=20261208-mo-progress';
+import { preparationValues, preparationSnapshot, preparePreparationSave } from './preparation.mjs?v=20261211-preparation-items';
+import { createPreparationTask } from './preparation-tasks.mjs?v=20261211-preparation-items';
+import { createPreparationUI } from './preparation-ui.mjs?v=20261211-preparation-items';
 
 function fixture(schemaVersion=2) {
   return {schemaVersion,pilot:true,module:{code:'SR',name:'Prueba'},unit:{id:'SR-UT03',code:'UT03',title:'Prueba',resourcePreparation:{ppt:'Listo',web:'Listo',tasks:'Listo',exam:'Listo'}},
@@ -69,10 +69,13 @@ function setupUI() {
     querySelectorAll(selector){return this.children.flatMap(child=>typeof child==='object'?[...(selector.split(',').includes(child.tag)?[child]:[]),...child.querySelectorAll(selector)]:[]);}};}
   const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
   globalThis.document={getElementById:el,createElement:node,querySelectorAll:()=>[]};globalThis.window={scrollX:0,scrollY:0,confirm:()=>true,scrollTo(){}};
-  let remote={document:fixture(),sha:'v1'},current=active(remote.document),busy=false,writes=0;
+  let remote={document:fixture(),sha:'v1'},current=active(remote.document),busy=false,writes=0,item;
   const store={async load(){return structuredClone(remote);},async save(document,sha){assert.equal(sha,remote.sha);writes++;remote={document:structuredClone(document),sha:'v2'};return structuredClone(remote);}};
-  const ui=createPreparationUI({getState:()=>({catalog:null}),getActive:()=>current,unitStore:()=>store,isBusy:()=>busy,setBusy:value=>busy=value,canOpen:()=>true,onStateChange(){},onMessage(){},onRetry(){},onBlocked(){},onSaved(target,result,prepared){current={...current,sha:result.sha,savedDocument:result.document,draft:prepared.unitDraft};}});
-  return {el,ui,get remote(){return remote;},get current(){return current;},get writes(){return writes;},submit:()=>el('preparation-form').listeners.submit({preventDefault(){}}),cleanup(){Object.assign(globalThis,previous);}};
+  const itemEditor={open(value){item=value;},isOpen:()=>Boolean(item),hasPending:()=>Boolean(item),clear(){item=null;}};
+  const ui=createPreparationUI({getState:()=>({catalog:null}),getActive:()=>current,unitStore:()=>store,isBusy:()=>busy,setBusy:value=>busy=value,canOpen:()=>true,itemEditor,onStateChange(){},onMessage(){},onRetry(){},onBlocked(){},onSaved(target,result,prepared){current={...current,sha:result.sha,savedDocument:result.document,draft:prepared.unitDraft};}});
+  return {el,ui,get remote(){return remote;},get current(){return current;},get writes(){return writes;},
+    stage(input){item.apply(input,false);itemEditor.clear();ui.availability();},
+    submit:()=>el('preparation-form').listeners.submit({preventDefault(){}}),cleanup(){Object.assign(globalThis,previous);}};
 }
 
 test('editing only a part enables Save and saves the classification while retaining readiness and pending notes',async()=>{
@@ -86,15 +89,13 @@ test('editing only a part enables Save and saves the classification while retain
   }finally{h.cleanup();}
 });
 
-test('a new exam exposes its part, while switching to task clears this exam-only choice',async()=>{
+test('a new exam from the preparation add button stores its part only after saving preparation',async()=>{
   const h=setupUI();try{
-    await h.ui.open(entry);h.el('preparation-task-lists').querySelectorAll('button').find(b=>b.textContent==='Añadir examen').listeners.click();
-    assert.equal(h.el('preparation-new-exam-part-label').hidden,false);h.el('preparation-new-exam-part').value='both';h.el('preparation-new-exam-part').listeners.input();
-    assert.equal(h.ui.hasPending(),true);h.el('preparation-new-code').value='03ia';h.el('preparation-new-title').value='Nueva';h.el('preparation-new-add').listeners.click();
+    await h.ui.open(entry);const add=h.el('preparation-add-item');
+    add.listeners.click({currentTarget:add});
+    h.stage({type:'exam',code:'03ia',title:'Nueva',examPart:'both',preparation:'draft',resourceIds:[]});
     const select=h.el('preparation-task-lists').querySelectorAll('select').find(s=>s['aria-label'].includes('03ia'));assert.equal(select.value,'both');
+    assert.equal(h.writes,0);
     await h.submit();assert.equal(h.remote.document.tasks.at(-1).examPart,'both');assert.equal(h.remote.document.tasks.at(-1).preparation,'draft');
-    await h.ui.open(entry);h.el('preparation-task-lists').querySelectorAll('button').find(b=>b.textContent==='Añadir examen').listeners.click();
-    h.el('preparation-new-exam-part').value='both';h.el('preparation-new-type').value='task';h.el('preparation-new-type').listeners.change();
-    assert.equal(h.el('preparation-new-exam-part-label').hidden,true);assert.equal(h.el('preparation-new-exam-part').value,'');
   }finally{h.cleanup();}
 });

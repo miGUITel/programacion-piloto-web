@@ -11,11 +11,11 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261211-session-preparation">
+  <link rel="stylesheet" href="./styles.css?v=20261211-preparation-items">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
   <link rel="stylesheet" href="./course-plan.css?v=20261208-mo-progress">
-  <script type="module" src="./app.mjs?v=20261211-session-preparation"></script>
+  <script type="module" src="./app.mjs?v=20261211-preparation-items"></script>
 </head>
 <body>
   <header class="app-header">
@@ -249,7 +249,38 @@
       <header class="suggestions-header"><h2 id="registry-title"></h2></header>
       <div id="registry-followup"></div>
       <div class="suggestions-content"><p id="registry-session-context" class="scope-note" hidden></p>
+        <div id="registry-resources" class="registry-resources" role="group" aria-label="Recursos de la actividad" hidden></div>
         <p id="registry-help" class="field-help">Las notas pendientes de Unidad se conservan.</p>
+        <div id="registry-preparation-fields" hidden>
+          <div class="registry-preparation-grid">
+            <label>Tipo<select id="preparation-new-type"></select></label>
+            <label>Título<input id="preparation-new-title" type="text" autocomplete="off"></label>
+          </div>
+          <div id="registry-preparation-activity">
+            <label>Código oficial<input id="preparation-new-code" type="text" autocomplete="off"></label>
+            <p id="registry-preparation-recovery-tip" class="field-help" hidden>Para una recuperación, escribe los números de las UT seguidos de R y su número. <strong>02R2</strong> es la segunda recuperación de UT02. <strong>010203R1</strong> es la primera de UT01, UT02 y UT03.</p>
+            <label id="registry-preparation-session">Sesión prevista (opcional)<select id="preparation-new-session"></select></label>
+            <label class="registry-preparation-choice"><input id="preparation-new-ready" type="checkbox"><span id="preparation-new-ready-label">Preparada</span></label>
+          </div>
+          <label id="registry-preparation-exam-part" hidden>Parte del examen<select id="preparation-new-exam-part"></select></label>
+          <div id="registry-preparation-material" hidden>
+            <label>Destino<select id="preparation-new-location-kind"><option value="https">Enlace web</option><option value="github">Ficha privada en GitHub</option><option value="workspace">Archivo local</option></select></label>
+            <label><span id="registry-preparation-location-label">Enlace HTTPS</span><input id="preparation-new-location" type="text" autocomplete="off" spellcheck="false"></label>
+            <label id="registry-preparation-public" class="registry-preparation-choice"><input id="preparation-new-public" type="checkbox">Enlace público de OneDrive</label>
+            <label id="registry-preparation-common" class="registry-preparation-choice"><input id="preparation-new-common" type="checkbox">Usar como material común de la UT</label>
+            <details>
+              <summary>Información del recurso</summary>
+              <div class="registry-preparation-grid">
+                <label>Destinatario<select id="preparation-new-audience"><option value="">Sin especificar</option><option value="both">Alumnado y docente</option><option value="students">Alumnado</option><option value="teacher">Docente</option></select></label>
+                <label>Versión o configuración<input id="preparation-new-version" type="text"></label>
+              </div>
+              <label>Uso o descripción<textarea id="preparation-new-description" rows="3"></textarea></label>
+            </details>
+          </div>
+          <fieldset id="registry-preparation-links" hidden></fieldset>
+          <fieldset id="registry-preparation-owners" hidden></fieldset>
+          <p id="registry-preparation-error" class="message error" role="status" hidden></p>
+        </div>
         <label id="registry-postponement-field" hidden>Nueva sesión<select id="registry-postponement" required></select></label>
         <div id="registry-dates" class="task-date-inputs"><label><span id="registry-presented-date-label">Presentada</span><input id="registry-presentedOn" type="date"></label><label>Entrega<input id="registry-dueOn" type="date"></label><label>Corregir<input id="registry-correctBy" type="date"></label></div>
         <div id="registry-checks" class="task-editor-checks"><label><input id="registry-presented" type="checkbox"><span id="registry-presented-label">Presentada</span></label><label><input id="registry-corrected" type="checkbox"><span id="registry-corrected-label">Corregida</span></label></div>
@@ -259,9 +290,10 @@
           <label for="registry-link-moodle">Enlace de Aula Virtual</label>
           <input id="registry-link-moodle" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
         </div>
-        <p id="registry-message" class="message" role="status" hidden></p><div class="suggestions-recovery"><button id="registry-reload" type="button" class="button">Revisar GitHub</button><button id="registry-download" type="button" class="button">Descargar borrador</button></div>
+        <p id="registry-message" class="message" role="status" hidden></p><div id="registry-recovery-actions" class="suggestions-recovery"><button id="registry-reload" type="button" class="button">Revisar GitHub</button><button id="registry-download" type="button" class="button">Descargar borrador</button></div>
       </div>
       <footer class="suggestions-footer">
+        <button id="registry-preparation-delete" type="button" class="button" hidden>Eliminar</button>
         <button id="registry-postpone" type="button" class="button" hidden>Aplazar</button>
         <button id="registry-return-presentation" type="button" class="button" hidden>Volver a las fechas</button>
         <button id="registry-close" type="button" class="button">Cerrar</button>
@@ -329,25 +361,11 @@
   </dialog>
   <dialog id="preparation-dialog" class="suggestions-dialog preparation-dialog" aria-labelledby="preparation-title">
     <form id="preparation-form" class="suggestions-form">
-      <header class="suggestions-header"><h2 id="preparation-title"></h2></header>
+      <header class="suggestions-header"><h2 id="preparation-title"></h2><button id="preparation-add-item" type="button" class="button preparation-add-item" title="Añadir recurso" aria-label="Añadir recurso" aria-haspopup="dialog" aria-controls="registry-dialog">+</button></header>
       <div class="suggestions-content">
         <p><span id="preparation-result" role="status"></span></p><p id="preparation-detail" class="scope-note"></p>
         <p class="field-help">Todo listo: Preparada. Solo falta el examen: Examen pendiente. Las sesiones se calculan desde sus recursos, sin marcarlas. Sin asociaciones suficientes: Recursos sin vincular. Las altas, eliminaciones y marcas se confirman al pulsar Guardar preparación. Puedes deshacer una eliminación antes de guardar.</p>
         <div id="preparation-fields"></div>
-        <fieldset id="preparation-task-editor" class="preparation-task-editor" hidden>
-          <legend>Añadir a la lista oficial</legend>
-          <div class="preparation-new-fields">
-            <label>Tipo<select id="preparation-new-type" aria-label="Tipo"><option value="task">Tarea</option><option value="exam">Examen</option></select></label>
-            <label>Código oficial<input id="preparation-new-code" type="text" autocomplete="off"></label>
-            <label class="preparation-new-title">Título<input id="preparation-new-title" type="text" autocomplete="off"></label>
-            <label id="preparation-new-exam-part-label" hidden>Parte del examen<select id="preparation-new-exam-part"><option value="">Sin asignar</option><option value="test">Test (T)</option><option value="practical">Práctico (P)</option><option value="both">Test y práctico (T/P)</option></select></label>
-            <label class="preparation-new-session">Presentación prevista (opcional)<select id="preparation-new-session" aria-label="Presentación prevista (opcional)"></select></label>
-          </div>
-          <p class="field-help">Se incorporará como Planificada, con preparación pendiente. No se confirma Presentada ni Corregida. Añade el elemento al borrador y después pulsa Guardar preparación.</p>
-          <p id="preparation-new-message" class="message error" role="status"></p>
-          <div class="preparation-session-actions"><button id="preparation-new-add" class="button" type="button">Añadir al borrador</button><button id="preparation-new-cancel" class="button" type="button">Cancelar nueva tarea o examen</button></div>
-        </fieldset>
-        <p class="field-help">Este guardado confirma marcas, altas y eliminaciones. Mantiene tus notas pendientes y el seguimiento de los elementos que conservas.</p>
         <p id="preparation-message" class="message" role="status" hidden></p>
         <div class="suggestions-recovery"><button id="preparation-reload" class="button" type="button">Revisar GitHub</button><button id="preparation-download" class="button" type="button">Descargar borrador</button></div>
       </div>

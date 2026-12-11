@@ -57,9 +57,8 @@
 .task-band{display:flex;align-items:center;gap:5px;list-style:none;margin:0;padding:0;width:max-content}
 .task-band-cell{display:flex;flex:0 0 auto;padding-bottom:7px}
 .task-band-tile{border-color:#216cba;background:#216cba;color:white;text-decoration:none;cursor:pointer;line-height:1.15;overflow:hidden;white-space:nowrap}
-.task-band-exam .task-band-tile{border-color:#ce650a;background:#ce650a;color:white}
+.task-band-exam .task-band-tile{width:auto;border-color:#ce650a;background:#ce650a;color:white}
 .task-band-task + .task-band-exam{margin-left:6px}
-.task-band-tile.task-band-unlinked{border-style:dashed}
 .task-band-tile.task-not-ready{background:#e1edf8;border-color:#a6c5e2;color:#245779}
 .task-band-exam .task-band-tile.task-not-ready{background:#fff0df;border-color:#dfbd95;color:#86501f}
 .task-band-tile:hover{filter:brightness(.96)}
@@ -912,6 +911,16 @@ textarea{resize:vertical;line-height:1.6}
 .task-editor-fields { border:1px solid #bdd0e4; border-radius:8px; padding:14px; margin:18px 0; background:#f1f7ff; }
 .task-editor-fields h3 { margin:0 0 8px; }
 .task-date-inputs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.registry-resources { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+.registry-resources .button { max-width:100%; overflow-wrap:anywhere; text-align:left; text-decoration:none; }
+.registry-preparation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; }
+#registry-preparation-fields fieldset { min-width:0; margin:16px 0 0; padding:8px 12px; border:1px solid var(--line); border-radius:8px; }
+#registry-preparation-fields legend { padding:0 4px; font-weight:650; }
+#registry-preparation-fields .registry-preparation-choice { display:flex; align-items:flex-start; gap:8px; margin:10px 0; font-size:14px; font-weight:400; overflow-wrap:anywhere; }
+.registry-preparation-choice input { flex:0 0 auto; width:18px; height:18px; margin:2px 0; }
+#registry-preparation-material details { margin-top:16px; }
+#registry-preparation-material textarea { min-height:72px; }
+#registry-preparation-delete { margin-right:auto; color:#9a342f; }
 .task-date-inputs label { font-size:12px; min-width:0; }
 .task-date-inputs input { width:100%; min-width:0; font-size:13px; padding:8px 4px; }
 .task-editor-checks { display:grid; gap:8px; margin:14px 0; }
@@ -1034,6 +1043,7 @@ textarea{resize:vertical;line-height:1.6}
 .preparation-session input { flex:0 0 auto; width:18px; height:18px; margin:2px 0; }
 .preparation-session-actions { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
 .preparation-dialog .suggestions-content { overflow-y:auto; }
+.preparation-add-item { width:44px; height:44px; flex:none; padding:0; font-size:24px; line-height:1; }
 .preparation-task-lists { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
 .preparation-task { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; padding:12px 0; border-bottom:1px solid var(--line); }
 .preparation-task:last-of-type { margin-bottom:12px; }
@@ -1048,10 +1058,6 @@ textarea{resize:vertical;line-height:1.6}
 .preparation-task .scope-note { display:block; margin-top:5px; font-weight:400; }
 .preparation-dialog .preparation-task { font-size:14px; line-height:1.5; font-weight:400; margin-top:0; }
 .preparation-dialog .preparation-session { font-size:13px; line-height:1.5; margin-top:0; }
-.preparation-dialog .preparation-new-fields label { margin-top:0; }
-.preparation-new-fields { display:grid; grid-template-columns:140px 170px minmax(0,1fr); gap:16px; }
-.preparation-new-fields input,.preparation-new-fields select { width:100%; min-width:0; }
-.preparation-new-session { grid-column:1 / -1; }
 .preparation-unit-link { color:var(--ink); font-weight:700; text-decoration:underline; text-underline-offset:3px; }
 .preparation-unit-link:hover { color:var(--teal); }
 .preparation-unit-link:focus-visible { outline:2px solid var(--teal); outline-offset:4px; }
@@ -1073,7 +1079,7 @@ textarea{resize:vertical;line-height:1.6}
   .preparation-badge { min-height:44px; }
   .preparation-session { min-height:44px; }
   .preparation-dialog .suggestions-footer { flex-wrap:wrap; }
-  .preparation-task-lists,.preparation-new-fields { grid-template-columns:minmax(0,1fr); }
+  .preparation-task-lists,.registry-preparation-grid { grid-template-columns:minmax(0,1fr); }
   .preparation-task { min-height:44px; }
   .preparation-unit-link { display:inline-flex; align-items:center; min-height:44px; }
 }

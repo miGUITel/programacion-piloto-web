@@ -1,4 +1,4 @@
-import { resourceTypes, resourceValues, assertResourceRead, prepareResourceSave, ResourceEditError, parsePrivateLocation, locationInput, safeResourceUrl, validateResources, validateModuleResources, effectiveResourceDestination } from './resources.mjs?v=20261109-common-preparation';
+import { resourceTypes, resourceValues, assertResourceRead, prepareResourceSave, ResourceEditError, resourceFromInput, locationInput, safeResourceUrl, validateModuleResources, effectiveResourceDestination } from './resources.mjs?v=20261211-preparation-items';
 import { saveTaskDocument } from './task-edit.mjs?v=20261208-mo-progress';
 import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { renderPrivateMarkdown } from './private-markdown.mjs?v=20261109-common-preparation';
@@ -10,6 +10,7 @@ export function createResourcesUI({ getState, getActive, getConnection, unitStor
   const modules = new Map(), stores = new Map();
   let loaded = null, source = null, target = null, scope = 'unit', values = null, blocked = false, editing = null, initialForm = null, position = null;
   let privateGeneration = 0;
+  let privateOrigin = null;
   let examPartField = null, examPartInput = null;
   const removed = new Map();
   const moduleStore = code => { if (!stores.has(code)) stores.set(code, getConnection().forModuleResources(code)); return stores.get(code); };
@@ -152,18 +153,8 @@ export function createResourcesUI({ getState, getActive, getConnection, unitStor
     if (isBusy() || blocked) return;
     const form = formValues();
     try {
-      if (!form.title.trim()) throw new Error('Escribe un título para el recurso.');
-      const old = values.resources.find(r => r.id === editing), resource = { ...old, id: old?.id ?? `resource-${crypto.randomUUID()}`, title: form.title.trim(), type: form.type };
-      if (form.type === 'exam' && form.examPart) resource.examPart = form.examPart; else delete resource.examPart;
-      if (form.locationKind === 'github') resource.audience = 'teacher'; else if (form.audience) resource.audience = form.audience; else delete resource.audience;
-      if (!form.location.trim()) throw new Error('Indica el enlace o la ruta del recurso.');
-      if (form.locationKind === 'github') resource.location = parsePrivateLocation(form.location);
-      else if (form.locationKind === 'workspace') resource.location = { kind:'workspace', path:form.location.trim() };
-      else resource.location = { kind:'https', url:form.location.trim(), ...(form.public ? { public:true } : {}) };
-      if (old?.location?.kind === resource.location.kind) resource.location = { ...old.location,...resource.location };
-      if (resource.location.kind === 'https' && !form.public) delete resource.location.public;
-      for (const key of ['description','version']) { if (form[key] || old && Object.hasOwn(old,key)) resource[key] = form[key]; }
-      const errors = validateResources([resource]); if (errors.length) throw new Error(errors[0]);
+      const old = values.resources.find(r => r.id === editing);
+      const resource = resourceFromInput(form, old?.id ?? `resource-${crypto.randomUUID()}`, old);
       if (old) values.resources[values.resources.findIndex(r => r.id === old.id)] = resource; else values.resources.push(resource);
       for (const taskId of Object.keys(values.taskRefs)) { const refs = values.taskRefs[taskId]; if (form.taskIds.includes(taskId)) { if (!refs.includes(resource.id)) refs.push(resource.id); } else values.taskRefs[taskId] = refs.filter(id => id !== resource.id); }
       resetForm(); renderEditor(); message('Cambios añadidos a la lista. Pulsa Guardar recursos para conservarlos.'); onStateChange();
@@ -204,15 +195,16 @@ export function createResourcesUI({ getState, getActive, getConnection, unitStor
       else { const feedback = saveErrorFeedback(error); blocked = feedback.requiresReload || error.code === 'HTTP_422'; if (blocked && scope === 'unit') onBlocked(target); message(feedback.message + (blocked ? ' Descarga este borrador antes de cerrar y revisar la versión.' : ''),feedback.kind); }
     } finally { setBusy(false); availability(); onStateChange(); if (confirmed) close(); }
   }
-  async function openPrivate(resource) {
-    if (isBusy() || isOpen() || !canOpen()) return;
+  async function openPrivate(resource, origin = null) {
+    if (isBusy() || isOpen() || !canOpen(origin)) return;
+    privateOrigin = origin;
     const generation = ++privateGeneration; $('resource-private-title').textContent = resource.title; $('resource-private-content').replaceChildren(); $('resource-private-message').textContent = 'Leyendo la ficha privada…'; $('resource-private-version').textContent = ''; $('resource-private-dialog').showModal(); setBusy(true);
     try { const result = await getConnection().loadPrivateResource(resource.location); if (generation !== privateGeneration) return; renderPrivateMarkdown($('resource-private-content'),result.content); $('resource-private-message').textContent = ''; $('resource-private-version').textContent = `Versión leída: ${result.sha.slice(0,8)}`; }
     catch { if (generation === privateGeneration) { $('resource-private-content').replaceChildren(); $('resource-private-message').textContent = 'No se ha podido leer la ficha. Comprueba que exista en GitHub y que el token tenga acceso al repositorio. No se han modificado recursos ni notas.'; } }
     finally { setBusy(false); availability(); }
   }
-  function closePrivate() { if (isBusy()) return; ++privateGeneration; $('resource-private-dialog').close(); $('resource-private-content').replaceChildren(); $('resource-private-title').textContent = ''; $('resource-private-message').textContent = ''; $('resource-private-version').textContent = ''; availability(); onStateChange(); }
-  function clear() { ++privateGeneration; clearEditor(); $('resource-private-dialog').close(); $('resource-private-content').replaceChildren(); $('resource-private-title').textContent = ''; $('resource-private-message').textContent = ''; $('resource-private-version').textContent = ''; modules.clear(); stores.clear(); $('resources-list').replaceChildren(); }
+  function closePrivate() { if (isBusy()) return; ++privateGeneration; $('resource-private-dialog').close(); $('resource-private-content').replaceChildren(); $('resource-private-title').textContent = ''; $('resource-private-message').textContent = ''; $('resource-private-version').textContent = ''; availability(); onStateChange(); privateOrigin?.focus({ preventScroll: true }); privateOrigin = null; }
+  function clear() { ++privateGeneration; privateOrigin = null; clearEditor(); $('resource-private-dialog').close(); $('resource-private-content').replaceChildren(); $('resource-private-title').textContent = ''; $('resource-private-message').textContent = ''; $('resource-private-version').textContent = ''; modules.clear(); stores.clear(); $('resources-list').replaceChildren(); }
   function isOpen() { return $('resources-dialog').open || $('resource-private-dialog').open; }
   $('resources-manage').addEventListener('click',() => open('unit')); $('resources-module-manage').addEventListener('click',() => open('module'));
   $('resource-add').addEventListener('click',() => edit()); $('resource-apply').addEventListener('click',apply); $('resource-form-cancel').addEventListener('click',() => { resetForm(); availability(); onStateChange(); });

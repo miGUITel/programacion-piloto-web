@@ -108,6 +108,35 @@ export function validateResources(resources, errors = [], prefix = 'resources') 
   });
   return errors;
 }
+
+export function resourceFromInput(input, id, previous, { allowMissingDestination = false } = {}) {
+  const title = input.title === previous?.title ? input.title : input.title.trim();
+  if (!title) throw new Error('Escribe un título para el recurso.');
+  const resource = { ...previous, id, title, type: input.type };
+  if (input.type === 'exam' && input.examPart) resource.examPart = input.examPart;
+  else delete resource.examPart;
+  if (input.locationKind === 'github') resource.audience = 'teacher';
+  else if (input.audience) resource.audience = input.audience;
+  else delete resource.audience;
+  const location = input.location.trim();
+  if (!location) {
+    if (!allowMissingDestination || !previous || previous.location) throw new Error('Indica el enlace o la ruta del recurso.');
+  } else {
+    if (input.locationKind === 'github') resource.location = parsePrivateLocation(location);
+    else if (input.locationKind === 'workspace') resource.location = { kind: 'workspace', path: location };
+    else resource.location = { kind: 'https', url: location };
+    if (previous?.location?.kind === resource.location.kind) resource.location = { ...previous.location, ...resource.location };
+    if (resource.location.kind === 'https') {
+      if (input.public) resource.location.public = true;
+      else delete resource.location.public;
+    }
+  }
+  for (const key of ['description', 'version']) if (input[key] || own(previous ?? {}, key)) resource[key] = input[key];
+  const errors = validateResources([resource]);
+  if (errors.length) throw new Error(errors[0]);
+  return resource;
+}
+
 export function validateModuleResources(document, code) {
   const errors = [];
   if (!object(document) || document.kind !== 'module-resources' || document.schemaVersion !== 1 || document.moduleCode !== code || !moduleResourcePath(code)) return ['Registro de recursos del módulo no válido.'];

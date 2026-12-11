@@ -1,4 +1,4 @@
-import { PreparationError, assertPreparationRead, preparePreparationSave } from './preparation.mjs?v=20261109-common-preparation';
+import { PreparationError, assertPreparationRead, preparePreparationSave } from './preparation.mjs?v=20261211-preparation-items';
 import { taskLinks, sameTaskLinks, detachTaskLinks, removalImpact } from './preparation-links.mjs?v=20261109-common-preparation';
 import { saveTaskDocument } from './task-edit.mjs?v=20261208-mo-progress';
 

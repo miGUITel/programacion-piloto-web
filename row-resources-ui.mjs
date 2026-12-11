@@ -95,7 +95,7 @@ export function createResourceIcon(id) {
 export function createRowResourcesUI({isBusy,canOpen,openPrivate,getModuleResources=()=>[],fetchImpl=globalThis.fetch}) {
   let picker=null,body=null,heading=null,returnTo=null,generation=0;
   const publicReads=new Map();
-  const allowed=()=>!isBusy()&&canOpen();
+  const allowed=origin=>!isBusy()&&canOpen(origin);
   function closePicker() {
     if(!picker?.open)return;
     const target=returnTo;returnTo=null;picker.close();body.replaceChildren();heading.textContent='';
@@ -111,7 +111,7 @@ export function createRowResourcesUI({isBusy,canOpen,openPrivate,getModuleResour
     picker.addEventListener('click',event=>{if(event.target!==picker)return;const rect=picker.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closePicker();});
   }
   function showInfo(resource,trigger,message) {
-    if(!allowed())return;
+    if(!allowed(trigger))return;
     ensurePicker();returnTo=trigger;heading.textContent=resource.title;body.replaceChildren(node('p','',message),node('p','resource-local-path',resource.location?.path||resource.location?.url||'Ubicación pendiente'));
     picker.showModal();
   }
@@ -132,26 +132,27 @@ export function createRowResourcesUI({isBusy,canOpen,openPrivate,getModuleResour
     if(current!==generation){tab?.close();return;}
     if(url&&tab&&!tab.closed){tab.location.replace(url);return;}
     tab?.close();
-    if(url&&allowed()) {
+    if(url&&allowed(trigger)) {
       ensurePicker();returnTo=trigger;heading.textContent=resource.title;body.replaceChildren();
       body.append(control({...resource,location:{kind:'https',url}},moduleCode,resource.title,trigger));picker.showModal();return;
     }
     if(!url)showInfo(resource,trigger,'No se ha podido comprobar una versión pública de este material. Se conserva su ubicación local.');
   }
-  function control(resource,moduleCode,label,origin) {
-    resource=effectiveResourceDestination(resource,getModuleResources(moduleCode));
+  function control(resource,moduleCode,label,origin,{ownDestination=false}={}) {
+    if(!ownDestination)resource=effectiveResourceDestination(resource,getModuleResources(moduleCode));
     const location=resource.location;
     const candidate=publicWorkspaceCandidate(resource,moduleCode,getModuleResources(moduleCode));
     let item;
     if(!candidate&&!publicMarkdownSource(resource)&&location?.kind==='https'&&safeResourceUrl(location.url,location.public===true)) {
       item=node('a','resource-choice',label);item.href=location.url;item.target='_blank';item.rel='noopener noreferrer';item.referrerPolicy='no-referrer';
-      item.addEventListener('click',event=>{if(!allowed()){event.preventDefault();return;}closePicker();});
+      item.addEventListener('click',event=>{if(!allowed(origin||item)){event.preventDefault();return;}closePicker();});
     } else {
       item=node('button','resource-choice',label);item.type='button';
       item.addEventListener('click',()=>{
-        if(!allowed())return;
-        const trigger=origin||item;closePicker();
-        if(location?.kind==='github')openPrivate(resource);
+        const trigger=origin||item;
+        if(!allowed(trigger))return;
+        closePicker();
+        if(validGithubLocation(location))openPrivate(resource,trigger);
         else if(candidate||publicMarkdownSource(resource)||location?.kind==='workspace')openWorkspace(resource,moduleCode,trigger);
         else showInfo(resource,trigger,'Este recurso todavía no tiene un destino enlazado.');
       });
