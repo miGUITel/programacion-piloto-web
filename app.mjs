@@ -10,7 +10,7 @@ import { createMeetingTaskListUI } from './meeting-task-list-ui.mjs?v=20261109-c
 import { createResourcesUI } from './resources-ui.mjs?v=20261211-preparation-items';
 import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261213-unified-sheet';
 import { renderTaskBand } from './task-band-ui.mjs?v=20261211-activity-sheet';
-import { validateCatalog, validateDocument, summarize, isValidDate, GithubStore, saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
+import { validateCatalog, validateDocument, summarize, GithubStore, saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { createSuggestionsUI } from './suggestions-ui.mjs?v=20261109-common-preparation';
 import { createGeneralNotesUI } from './general-notes-ui.mjs?v=20261208-mo-progress';
 import { orderedUnits, unitLabel, madridToday, presentationPeriods, compactSessionHeaders, globalSessionExpansion, calendarCurrentUnits } from './unit-tools.mjs?v=20261208-mo-progress';
@@ -18,10 +18,10 @@ import { sessionRowResources } from './session-resource-defaults.mjs?v=20261109-
 import { createResourceIcon, createRowResourcesUI } from './row-resources-ui.mjs?v=20261213-unified-sheet';
 import { eventTypes, setSessionEventType, activityEventType, activityEventTypes, taskProgress, sessionTaskTargets, moduleTimeline, unitExamReminders, setExamAnnouncement } from './teaching.mjs?v=20261208-rf42';
 import { libraryIntegrity } from './model-v3.mjs?v=20261109-common-preparation';
-import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261208-mo-progress';
+import { moduleTasks } from './module-views.mjs?v=20261208-mo-progress';
 import { createModuleViews } from './module-views-ui.mjs?v=20261208-mo-progress';
-import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261208-mo-progress';
-import { canScheduleExam, examSchedulingChoices, hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261208-rf42-ficha';
+import { presentationTargets, applyPresentation } from './task-cycle.mjs?v=20261208-mo-progress';
+import { canScheduleExam, examSchedulingChoices, hasTaskPlan, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261208-rf42-ficha';
 import { createTaskPresentationUI, chooseSessionItem } from './task-presentation-ui.mjs?v=20261208-mo-progress';
 import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261213-rf25';
 import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261213-session-sheet';
@@ -84,18 +84,6 @@ const sessionIsVisible = session => showSessionHistory || !excludedSession(sessi
 function visibleUnitSessions() {
   return (draft?.sessions ?? []).filter(sessionIsVisible);
 }
-function readTaskEditor() {
-  return { ...Object.fromEntries(taskDateFields.map(field => [field, $('task-' + field).value])),
-    presented: $('task-presented').checked, corrected: $('task-corrected').checked };
-}
-
-function editorTaskTarget() {
-  if (!editorTarget || !draft) return null;
-  if (editorTarget.officialTaskId) return draft.tasks.find(task => task.id === editorTarget.officialTaskId);
-  const session = draft.sessions[editorTarget.sessionIndex];
-  return editorTarget.sessionTask && !$('activity-event-type').value ? session : session.activities[editorTarget.activityIndex];
-}
-
 function node(tag, className, text) {
   const el = document.createElement(tag);
   if (className) el.className = className;
@@ -111,10 +99,9 @@ function editorDirty() {
   if (!editorTarget || !$('editor').open || !draft) return false;
   const session = draft.sessions[editorTarget.sessionIndex];
   const activity = session.activities[editorTarget.activityIndex];
-  const target = editorTaskTarget();
-  return fields.some((field) => $(field).value !== text(activity[field])) || $('activity-event-type').value !== (activity.eventType || '')
-    || (editorTarget.editsSessionNotice && $('session-important-notice').value.trim() !== text(session.importantNotice))
-    || (!$('task-fields').hidden && JSON.stringify(readTaskEditor()) !== JSON.stringify(taskDetails(target)));
+  return fields.some((field) => $(field).value !== text(activity[field]))
+    || (!hasTaskPlan(draft) && $('activity-event-type').value !== (activity.eventType || ''))
+    || (editorTarget.editsSessionNotice && $('session-important-notice').value.trim() !== text(session.importantNotice));
 }
 
 const meetingWorkOpen = () => Boolean(document.querySelector('#meeting-task-dialog[open],#meeting-minutes-dialog[open]'));
@@ -1468,9 +1455,6 @@ function disconnect() {
   ['unit-title', 'loaded-version', 'editor-title', 'editor-planned', 'editor-time', 'editor-kicker', 'editor-progress'].forEach((id) => { $(id).textContent = ''; });
   $('editor-details').replaceChildren();
   fields.forEach((field) => { $(field).value = ''; });
-  taskDateFields.forEach(field => { $('task-' + field).value = ''; });
-  $('task-presented').checked = false; $('task-corrected').checked = false;
-  $('task-target-help').textContent = ''; $('task-fields').hidden = true;
   currentView = 'unit';
   startupCommon = null; currentMeeting = null; resumeContext = null; selectedSessionId = null;
   navigationWarnings.clear(); message('navigation-message');
@@ -1539,16 +1523,13 @@ async function save() {
   }
 }
 
-function openEditor(sessionIndex, activityIndex, targetField = 'observations', officialTaskId) {
+function openEditor(sessionIndex, activityIndex, targetField = 'observations') {
   if (busy || !draft || presentationUI.isOpen()) return;
   const session = draft.sessions[sessionIndex];
   const activity = session.activities[activityIndex];
-  const official = visibleSessionTasks(session, draft).filter(task => task.presentation.activityId === activity.id || (!task.presentation.activityId && activityIndex === 0));
-  editorTarget = { sessionIndex, activityIndex, officialTaskId: officialTaskId || (official.length === 1 ? official[0].id : undefined),
-    sessionTask: !hasTaskPlan(draft) && taskTarget(session, activityIndex) === session,
-    editsSessionNotice: activityIndex === 0 && targetField !== 'task' };
+  editorTarget = { sessionIndex, activityIndex, editsSessionNotice: activityIndex === 0 };
   $('editor-kicker').textContent = `SESIÓN ${sessionDisplayLabel(draft, session, moduleRecords())} · ${activityIndex === 0 ? 'PRIMERA PORCIÓN' : 'ACTIVIDAD'}`;
-  $('editor-title').textContent = editorTarget.officialTaskId ? taskHeading(draft.module.code, editorTaskTarget().code, editorTaskTarget().title) : activity.title || 'Actividad';
+  $('editor-title').textContent = activity.title || 'Actividad';
   $('editor-time').textContent = `${activity.start}–${activity.end} · ${dateInfo(session.date).full}`;
   $('editor-progress').hidden = !progressNames.has(activity.progress);
   $('editor-progress').textContent = progressNames.has(activity.progress) ? `Progreso importado: ${progressNames.get(activity.progress)} · Solo lectura` : '';
@@ -1556,11 +1537,8 @@ function openEditor(sessionIndex, activityIndex, targetField = 'observations', o
   fields.forEach((field) => { $(field).value = text(activity[field]); });
   $('session-notice-field').hidden = !editorTarget.editsSessionNotice;
   $('session-important-notice').value = editorTarget.editsSessionNotice ? text(session.importantNotice) : '';
+  $('activity-type-field').hidden = hasTaskPlan(draft);
   $('activity-event-type').value = activity.eventType || '';
-  const detailsTask = taskDetails(editorTaskTarget());
-  taskDateFields.forEach(field => { $('task-' + field).value = detailsTask[field]; $('task-' + field).setCustomValidity(''); });
-  $('task-presented').checked = detailsTask.presented; $('task-corrected').checked = detailsTask.corrected;
-  syncTaskFields();
   const details = $('editor-details');
   details.replaceChildren();
   for (const [label, value] of [['Unidad', draft.unit.id], ['Sesión', session.id], ['Porción', activity.id], ['Tipo de porción', activity.kind], ['Evento de Calendar', activity.calendar?.uid ?? activity.metadata?.calendarUid], ['Fila de origen', activity.sourceRow]]) {
@@ -1569,36 +1547,11 @@ function openEditor(sessionIndex, activityIndex, targetField = 'observations', o
   $('editor').querySelectorAll('details').forEach((element) => { element.open = false; });
   $('editor').showModal();
   $('editor').querySelector('.editor-content').scrollTop = 0;
-  const focusFields = { task: 'task-dueOn', improvements: 'improvements', importantNotice: 'session-important-notice' };
+  const focusFields = { improvements: 'improvements', importantNotice: 'session-important-notice' };
   const target = $(focusFields[targetField] ?? 'observations');
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   updateSaveState();
-}
-
-function syncTaskFields() {
-  const manual = editorTarget?.sessionTask && !$('activity-event-type').value;
-  $('activity-type-field').hidden = hasTaskPlan(draft);
-  $('task-fields').hidden = hasTaskPlan(draft) ? !editorTarget?.officialTaskId : $('activity-event-type').value !== 'task' && !manual;
-  $('task-target-help').textContent = editorTarget?.officialTaskId ? 'Seguimiento único de la tarea oficial. Su título y presentación prevista se preparan en el proyecto del módulo.' : manual ? 'Tarea marcada solo en la sesión: estos datos pertenecen a la sesión completa.' : 'Estos datos pertenecen únicamente a esta porción marcada como tarea.';
-  taskDateFields.forEach(field => { $('task-' + field).disabled = $('task-fields').hidden; });
-  syncPresentationRequired();
-}
-
-function syncPresentationRequired() {
-  const target = editorTaskTarget();
-  const required = !$('task-fields').hidden && $('task-presented').checked && !taskDetails(target).presented;
-  for (const field of taskDateFields) $('task-' + field).required = required;
-  if (required && !editorTarget.autoDates) {
-    const defaults = presentationDefaults(target); editorTarget.autoDates = {};
-    for (const field of taskDateFields) {
-      const input = $('task-' + field);
-      if (!input.value && defaults[field]) { editorTarget.autoDates[field] = { previous: input.value, value: defaults[field] }; input.value = defaults[field]; }
-    }
-  } else if (!required && editorTarget?.autoDates) {
-    for (const [field, value] of Object.entries(editorTarget.autoDates)) if ($('task-' + field).value === value.value) $('task-' + field).value = value.previous;
-    delete editorTarget.autoDates;
-  }
 }
 
 function closeEditor() {
@@ -1615,13 +1568,6 @@ function applyEditor(event) {
   if (busy || !editorTarget || !draft) return;
   const session = draft.sessions[editorTarget.sessionIndex];
   const activity = session.activities[editorTarget.activityIndex];
-  if (!$('task-fields').hidden) {
-    for (const field of taskDateFields) {
-      const input = $('task-' + field);
-      input.setCustomValidity(input.value && !isValidDate(input.value) ? 'Indica una fecha válida de cuatro cifras de año.' : '');
-      if (!input.reportValidity()) return;
-    }
-  }
   fields.forEach((field) => { activity[field] = $(field).value; });
   if (editorTarget.editsSessionNotice) {
     const notice = $('session-important-notice').value.trim();
@@ -1631,12 +1577,6 @@ function applyEditor(event) {
   if (!hasTaskPlan(draft)) {
     if ($('activity-event-type').value) activity.eventType = $('activity-event-type').value;
     else delete activity.eventType;
-  }
-  const target = hasTaskPlan(draft) ? editorTarget.officialTaskId && editorTaskTarget() : taskTarget(session, editorTarget.activityIndex);
-  if (target && !$('task-fields').hidden) {
-    const values = readTaskEditor();
-    if (values.presented && !taskDetails(target).presented && !values.presentedOn) values.presentedOn = madridToday();
-    applyTaskDetails(target, values);
   }
   $('editor').close();
   editorTarget = null;
@@ -1751,9 +1691,6 @@ document.addEventListener('keydown', event => {
 $('download-draft').addEventListener('click', downloadDraft);
 $('toggle-sessions').addEventListener('click', toggleAllSessions);
 for (const name of ['unit', 'module', 'tasks', 'preparation', 'schedule']) $('view-' + name).addEventListener('click', () => selectWorkspaceView(name));
-$('activity-event-type').addEventListener('change', syncTaskFields);
-$('task-presented').addEventListener('change', syncPresentationRequired);
-taskDateFields.forEach(field => $('task-' + field).addEventListener('input', () => $('task-' + field).setCustomValidity('')));
 $('editor-form').addEventListener('submit', applyEditor);
 $('editor-form').addEventListener('input', updateSaveState);
 $('editor-form').addEventListener('change', updateSaveState);

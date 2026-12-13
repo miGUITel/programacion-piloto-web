@@ -885,7 +885,6 @@ textarea{resize:vertical;line-height:1.6}
 .presentation-item { border-top:1px solid #cbd9d0; padding:12px 0; }
 .presentation-item h3 { font-size:15px; margin:0 0 10px; overflow-wrap:anywhere; }
 .presentation-item .task-date-inputs { grid-template-columns:repeat(3,minmax(0,1fr)); }
-.task-editor-fields .task-date-inputs { grid-template-columns:repeat(3,minmax(0,1fr)); }
 @media(max-width:600px) {
   #tasks-view .module-view-toolbar { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
   #tasks-view .module-view-toolbar select { width:100%; min-width:0; }
@@ -897,7 +896,7 @@ textarea{resize:vertical;line-height:1.6}
   .task-toggle { width:44px; height:44px; }
   .task-inline-date { font-size:14px; }
   .task-compact .task-edit { width:44px; min-height:44px; }
-  .presentation-item .task-date-inputs,.task-editor-fields .task-date-inputs { grid-template-columns:1fr; }
+  .presentation-item .task-date-inputs { grid-template-columns:1fr; }
 }
 .task-row { display:grid; grid-template-columns:minmax(180px,1fr) repeat(3,110px) 112px auto; gap:16px; align-items:center; padding:12px 14px; border:1px solid #cbd9e5; border-left:4px solid #216cba; border-radius:7px; background:#fffefa; font-size:13px; }
 .task-name { min-width:0; }
@@ -908,8 +907,6 @@ textarea{resize:vertical;line-height:1.6}
 .task-confirmations { display:flex; flex-direction:column; gap:5px; font-size:11px; color:#617982; }
 .task-confirmations .confirmed { color:#006e57; font-weight:650; }
 .task-date.correction-past { color:#a23813; }
-.task-editor-fields { border:1px solid #bdd0e4; border-radius:8px; padding:14px; margin:18px 0; background:#f1f7ff; }
-.task-editor-fields h3 { margin:0 0 8px; }
 .task-date-inputs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .registry-context { display:flex; align-items:center; flex-wrap:wrap; column-gap:12px; }
 .registry-context .registry-preparation-choice { display:flex; align-items:center; gap:7px; margin:4px 0; }
