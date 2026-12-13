@@ -1,12 +1,12 @@
 import { sessionDisplayLabel, sessionPlanningLabel } from './replanning.mjs?v=20261109-common-preparation';
 import { unitLabel } from './unit-tools.mjs?v=20261208-mo-progress';
-import { weekdayOverview, moduleTasks, filterTasks } from './module-views.mjs?v=20261208-mo-progress';
+import { weekdayOverview, moduleTasks, filterTasks } from './module-views.mjs?v=20261213-exam-moodle';
 import { dayLetters, dayNames, commonCoursePath } from './common-course.mjs?v=20261109-common-preparation';
 import { renderCommonCourse } from './common-course-ui.mjs?v=20261109-common-preparation';
 import { eventTypes } from './teaching.mjs?v=20261109-common-preparation';
 import { taskStates } from './task-cycle.mjs?v=20261208-mo-progress';
 import { hasTaskPlan, taskHeading } from './task-plan.mjs?v=20261109-common-preparation';
-import { preparationBadge } from './preparation-ui.mjs?v=20261208-mo-progress';
+import { preparationBadge } from './preparation-ui.mjs?v=20261213-exam-moodle';
 import { createCoursePlanView } from './course-plan-ui.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);
@@ -264,10 +264,8 @@ export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPre
       const name = el('strong', '', task.title); name.title = task.title;
       title.append(source, name, el('span', 'visually-hidden', taskStates[task.status]));
       if (isExam) title.append(plannedExamDateLabel(task.plannedExamDate));
-      else {
-        const taskLinks = makeTaskLinkActions(task);
-        if (taskLinks) title.append(taskLinks);
-      }
+      const taskLinks = makeTaskLinkActions(task);
+      if (taskLinks) title.append(taskLinks);
       if (task.unassigned) { const missing = el('span', 'task-missing-dates', '◷'); missing.title = 'Sin sesión de presentación asignada'; missing.setAttribute('aria-label', missing.title); title.append(missing); }
       if (task.missingDates) { const missing = el('span', 'task-missing-dates', '!'); missing.title = 'Tarea presentada con fechas pendientes de completar'; missing.setAttribute('aria-label', missing.title); title.append(missing); }
       row.append(title);
@@ -286,7 +284,9 @@ export function createModuleViews({ getState, onOpen, onEdit, onCorrected, onPre
         value.title = `${letter === 'P' ? 'Fecha de presentación' : 'Fecha de aviso de corrección'}: ${shortDate(date)}`;
         value.setAttribute('aria-label', value.title); control.append(confirmation, value); row.append(control);
       }
-      const edit = el('button', 'button button-small task-edit', '✎'); edit.type = 'button'; edit.title = 'Editar tarea'; edit.setAttribute('aria-label', `Editar tarea de ${task.entry.moduleCode} · ${task.entry.unitCode}${task.number === null ? '' : ', sesión ' + task.number}: ${task.title}`);
+      const edit = el('button', 'button button-small task-edit', '✎'); edit.type = 'button';
+      edit.title = isExam ? 'Editar examen' : 'Editar tarea';
+      edit.setAttribute('aria-label', `${edit.title} de ${task.entry.moduleCode} · ${task.entry.unitCode}${task.number === null ? '' : ', sesión ' + task.number}: ${task.title}`);
       edit.dataset.taskAction = 'edit';
       edit.addEventListener('click', () => onEdit(task));
       const actions = el('div', 'task-row-actions'), notes = makeTaskNotesActions(task);

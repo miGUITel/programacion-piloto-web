@@ -5,7 +5,7 @@ import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { removalImpact, removalWarning, taskLinks } from './preparation-links.mjs?v=20261109-common-preparation';
 import { savePreparationWithLinks } from './preparation-save.mjs?v=20261213-rf25';
 import { isCommonTeachingResource, materialPreparationState, resourceIsPrepared, resourcePreparationGroup, resourceTypes } from './resources.mjs?v=20261213-unified-sheet';
-import { editedTaskLinks, prepareActivitySheetSave, prepareMaterialSheetSave, updateSheetResource, updateSheetTask } from './activity-sheet-edit.mjs?v=20261213-rf25';
+import { editedTaskLinks, prepareActivitySheetSave, prepareMaterialSheetSave, updateSheetResource, updateSheetTask } from './activity-sheet-edit.mjs?v=20261213-exam-moodle';
 import { saveTaskDocument, TaskEditError } from './task-edit.mjs?v=20261213-unified-sheet';
 import { taskLinkResource, taskLinkTypes } from './task-links.mjs?v=20261128-rf44';
 import { resourcePreparationImpact } from './preparation-resources.mjs?v=20261213-unified-sheet';
@@ -280,7 +280,8 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       Object.assign(added.links ??= {}, links);
       added.linkIds ??= Object.fromEntries(taskLinkTypes.map(type => [type, crypto.randomUUID()]));
     }
-    if (input.type !== 'task' || !Object.keys(added.links ?? {}).length) { delete added.links; delete added.linkIds; }
+    if (input.type === 'exam' && added.links) delete added.links.assignment;
+    if (!Object.keys(added.links ?? {}).length) { delete added.links; delete added.linkIds; }
     if (input.examPart) added.examPart = input.examPart; else delete added.examPart;
     if (input.sessionId) added.presentation = { sessionId: input.sessionId }; else delete added.presentation;
   }

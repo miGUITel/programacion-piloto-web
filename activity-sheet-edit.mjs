@@ -43,7 +43,7 @@ function readiness(item, ready, previousReady) {
 }
 
 function changeType(document, task, input) {
-  const { type, resourceIds } = input;
+  const { type, resourceIds = task.resourceRefs ?? [] } = input;
   const issue = taskTypeChangeIssue(task, type);
   if (issue) throw new PreparationError('PREPARATION_INVALID', issue);
   const incompatible = type === 'exam' ? 'assignment' : 'exam';
@@ -62,10 +62,8 @@ export function updateSheetTask(document, task, input, { isNew = false } = {}) {
   else delete task.examPart;
   readiness(task, input.prepared, task.preparation === 'ready');
   updatePreparationNote(task, input.preparationNote);
-  if (document.unit) {
-    if (!equal(task.resourceRefs ?? [], input.resourceIds)) task.resourceRefs = [...input.resourceIds];
-    if (!isNew) updatePlannedTaskSession(document, task, input.sessionId);
-  }
+  if (input.resourceIds && !equal(task.resourceRefs ?? [], input.resourceIds)) task.resourceRefs = [...input.resourceIds];
+  if (document.unit && !isNew) updatePlannedTaskSession(document, task, input.sessionId);
   if (input.tracking) updateTaskFollowup(task, input.tracking);
 }
 

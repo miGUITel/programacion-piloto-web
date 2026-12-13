@@ -1,6 +1,8 @@
 import { safeResourceUrl } from './resources.mjs?v=20261109-common-preparation';
 
 export const taskLinkTypes = Object.freeze(['assignment', 'moodle']);
+const examLinkTypes = Object.freeze(['moodle']);
+export const taskLinkTypesFor = type => type === 'exam' ? examLinkTypes : taskLinkTypes;
 
 export function validateTaskLinkUrl(value, resource) {
   if (typeof value !== 'string') return false;

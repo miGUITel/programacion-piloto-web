@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareActivitySheetSave, prepareMaterialSheetSave, updateSheetResource } from './activity-sheet-edit.mjs?v=20261213-rf25';
+import { prepareActivitySheetSave, prepareMaterialSheetSave, updateSheetResource } from './activity-sheet-edit.mjs?v=20261213-exam-moodle';
 import { prepareTaskReadinessSave, preparationValues, preparePreparationSave } from './preparation.mjs?v=20261213-rf25';
 import { sessionPreparation } from './session-preparation.mjs?v=20261213-unified-sheet';
-import { taskLinkValues } from './task-links.mjs?v=20261128-rf44';
+import { taskLinkValues } from './task-links.mjs?v=20261213-exam-moodle';
+import { moduleTasks } from './module-views.mjs?v=20261213-exam-moodle';
 
 const entry = { moduleCode: 'LM', unitCode: 'UT02', unitId: 'LM-UT02', path: 'LM/UT02.json' };
 const row = { entry, officialTaskId: 'task' };
@@ -38,6 +39,7 @@ const itemInput = {
   tracking: { presentedOn: '', dueOn: '', correctBy: '', presented: false, corrected: false },
 };
 const preparationNote = 'He añadido preguntas más sencillas.\nHe reducido las prácticas.';
+const moodleExamUrl = 'https://campus.example.org/mod/quiz/view.php?id=42';
 
 test('one activity save merges its dates and identity while keeping other pending edits', () => {
   const document = fixture(), current = active(document);
@@ -99,6 +101,45 @@ test('changing the assignment URL and deselecting Moodle in the same save applie
   assert.deepEqual(saved.tasks[0].resourceRefs, ['assignment']);
   assert.deepEqual(taskLinkValues(saved, saved.tasks[0]), { assignment: 'https://example.org/revisado', moodle: '' });
   assert.deepEqual(saved.resources.find(item => item.id === 'moodle'), document.resources.find(item => item.id === 'moodle'));
+});
+
+test('adding or removing an exam link updates the Ta shortcut and leaves the Unit note in its draft', () => {
+  const document = fixture(), current = active(document);
+  const exam = document.tasks[1], examRow = { entry, officialTaskId: exam.id };
+  const input = { ...itemInput, type: 'exam', code: exam.code, title: exam.title, sessionId: 's2', resourceIds: [] };
+  current.draft.sessions[0].activities[0].observations = 'Borrador de Unidad';
+
+  const saved = prepareActivitySheetSave({ document, sha: 'v1' }, examRow,
+    { ...input, links: { moodle: moodleExamUrl } }, current);
+  const item = saved.document.tasks[1], [resourceId] = item.resourceRefs;
+  const resource = saved.document.resources.find(candidate => candidate.id === resourceId);
+  assert.deepEqual(item, { ...exam, resourceRefs: [resourceId] });
+  assert.equal(resource.type, 'moodle');
+  assert.equal(resource.location.url, moodleExamUrl);
+  assert.deepEqual(saved.document.tasks[0], document.tasks[0]);
+  assert.deepEqual(saved.document.sessions, document.sessions);
+  assert.equal(saved.unitDraft.sessions[0].activities[0].observations, 'Borrador de Unidad');
+  assert.deepEqual(saved.unitDraft.tasks[1], item);
+  assert.deepEqual(moduleTasks([{ entry, document: saved.document }], 'LM', '2099-01-05')
+    .find(candidate => candidate.officialTaskId === exam.id).linkResources, { moodle: resource });
+
+  const cleared = prepareActivitySheetSave({ document: saved.document, sha: 'v2' }, examRow,
+    { ...input, resourceIds: [resourceId], links: { moodle: '' } });
+  assert.equal(taskLinkValues(cleared.document, cleared.document.tasks[1]).moodle, '');
+  assert.deepEqual(cleared.document.resources, saved.document.resources);
+});
+
+test('an exam can be created with a Moodle link in the preparation draft', () => {
+  const document = fixture(), current = active(document);
+  const values = preparationValues(document);
+  values.additions.push({ id: 'new-exam', code: '02R1', title: 'Recuperación', type: 'exam', preparation: 'draft',
+    presentation: { sessionId: 's1' }, links: { moodle: moodleExamUrl }, linkIds: { moodle: 'recovery-moodle' } });
+  const saved = preparePreparationSave({ document, sha: 'v1' }, entry, values, current);
+  for (const candidate of [saved.document, saved.unitDraft]) {
+    const exam = candidate.tasks.find(item => item.id === 'new-exam');
+    assert.deepEqual(exam.resourceRefs, ['recovery-moodle']);
+    assert.equal(taskLinkValues(candidate, exam).moodle, moodleExamUrl);
+  }
 });
 
 test('type and planned session edits preserve identity and require review of existing associations', () => {
@@ -186,6 +227,21 @@ test('historical results retain their ID and format when adding a preparation no
   });
   assert.deepEqual(saved.document, { ...document, tasks: [{ ...task, preparationNote }] });
   assert.equal(saved.unitDraft, null);
+});
+
+test('an exam in a historical registry can add and deselect its Moodle link without changing the format', () => {
+  const exam = { id: 'historic-exam', unitCode: 'UT02', type: 'exam', code: '02ex', title: 'Examen anterior' };
+  const document = { schemaVersion: 1, moduleCode: 'LM', tasks: [exam] };
+  const target = { entry: { moduleCode: 'LM', path: 'LM/tasks.json' }, registryTaskId: exam.id };
+  const input = { type: 'exam', code: exam.code, title: exam.title, prepared: false, links: { moodle: moodleExamUrl } };
+  const saved = prepareActivitySheetSave({ document, sha: 'v1' }, target, input);
+  const [resource] = saved.document.resources;
+  assert.deepEqual(saved.document, { ...document, tasks: [{ ...exam, resourceRefs: [resource.id] }], resources: [resource] });
+  assert.deepEqual(moduleTasks([{ entry: target.entry, document: saved.document, registry: true }], 'LM', '2099-01-05')
+    .find(candidate => candidate.registryTaskId === exam.id).linkResources, { moodle: resource });
+  const detached = prepareActivitySheetSave({ document: saved.document, sha: 'v2' }, target, { ...input, resourceIds: [] });
+  assert.equal(taskLinkValues(detached.document, detached.document.tasks[0]).moodle, '');
+  assert.deepEqual(detached.document.resources, [resource]);
 });
 
 test('a material note is independent of its description and retained on creation and removal of the note', () => {

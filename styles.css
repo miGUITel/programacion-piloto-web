@@ -918,6 +918,10 @@ textarea{resize:vertical;line-height:1.6}
 .registry-activity-actions .button { min-height:30px; padding:4px 8px; }
 @media(max-width:600px) { .registry-activity-actions .button { min-height:44px; } }
 .registry-resources { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+.registry-preparation-note { margin:8px 0 12px; padding:4px 12px; border-left:3px solid var(--teal); font-size:.8125rem; line-height:1.5; }
+.registry-preparation-note strong { color:var(--teal-dark); }
+.registry-preparation-note p { margin:2px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:600px) { .registry-preparation-note { font-size:.875rem; } }
 #registry-tracking-title { margin:18px 0 0; }
 .registry-preparation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; }
 #registry-preparation-associations fieldset { min-width:0; margin:16px 0 0; padding:8px 12px; border:1px solid var(--line); border-radius:8px; }

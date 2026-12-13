@@ -11,11 +11,11 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261213-rf17">
+  <link rel="stylesheet" href="./styles.css?v=20261213-quick-note">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
   <link rel="stylesheet" href="./course-plan.css?v=20261208-mo-progress">
-  <script type="module" src="./app.mjs?v=20261213-observations"></script>
+  <script type="module" src="./app.mjs?v=20261213-quick-note"></script>
 </head>
 <body>
   <header class="app-header">
@@ -259,6 +259,10 @@
           </div>
         </div>
         <div id="registry-resources" class="registry-resources" role="group" aria-label="Recursos de la actividad" hidden></div>
+        <div id="registry-preparation-note" class="registry-preparation-note" hidden>
+          <strong>Nota de preparación</strong>
+          <p id="registry-preparation-note-text"></p>
+        </div>
         <p id="registry-help" class="field-help">Las notas pendientes de Unidad se conservan.</p>
         <div id="registry-preparation-fields" hidden>
           <div class="registry-preparation-grid">
@@ -295,8 +299,10 @@
         <div id="registry-dates" class="task-date-inputs"><label><span id="registry-presented-date-label">Presentada</span><input id="registry-presentedOn" type="date"></label><label>Entrega<input id="registry-dueOn" type="date"></label><label>Corregir<input id="registry-correctBy" type="date"></label></div>
         <div id="registry-checks" class="task-editor-checks"><label><input id="registry-presented" type="checkbox"><span id="registry-presented-label">Presentada</span></label><label><input id="registry-corrected" type="checkbox"><span id="registry-corrected-label">Corregida</span></label></div>
         <div id="registry-links" hidden>
-          <label for="registry-link-assignment">Enlace al enunciado</label>
-          <input id="registry-link-assignment" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
+          <div id="registry-link-assignment-field">
+            <label for="registry-link-assignment">Enlace al enunciado</label>
+            <input id="registry-link-assignment" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
+          </div>
           <label for="registry-link-moodle">Enlace de Aula Virtual</label>
           <input id="registry-link-moodle" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
         </div>

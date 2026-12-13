@@ -3,12 +3,12 @@ import { taskDateFields, taskDetails } from './module-views.mjs?v=20261208-mo-pr
 import { TaskEditError, taskEditTarget, taskEditSnapshot, assertTaskRead, assertSessionTaskDraft, prepareTaskSave, saveTaskDocument } from './task-edit.mjs?v=20261213-unified-sheet';
 import { taskLinkLabel, taskLinkTypes, taskLinkValues } from './task-links.mjs?v=20261128-rf44';
 import { resourceTypes } from './resources.mjs?v=20261109-common-preparation';
-import { createResourceIcon, resourceGroup } from './row-resources-ui.mjs?v=20261213-unified-sheet';
+import { createResourceIcon, resourceGroup } from './row-resources-ui.mjs?v=20261213-exam-moodle';
 import { presentationDefaults } from './task-cycle.mjs?v=20261208-mo-progress';
 import { examSchedulingChoices, taskHeading, taskPostponementSessions } from './task-plan.mjs?v=20261208-rf42';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
 import { prepareTaskReadinessSave, PreparationError } from './preparation.mjs?v=20261213-rf25';
-import { prepareActivitySheetSave } from './activity-sheet-edit.mjs?v=20261213-rf25';
+import { prepareActivitySheetSave } from './activity-sheet-edit.mjs?v=20261213-exam-moodle';
 import { saveErrorFeedback, isValidDate } from './core.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);
@@ -131,6 +131,11 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     taskDateFields.forEach(field => { $('registry-' + field).value = details[field]; $('registry-' + field).setCustomValidity(''); });
     $('registry-presented').checked = details.presented; $('registry-corrected').checked = details.corrected;
   }
+  function showPreparationNote(note) {
+    const text = typeof note === 'string' ? note.trim() : '';
+    $('registry-preparation-note-text').textContent = text;
+    $('registry-preparation-note').hidden = !text;
+  }
   function showContextSummary() {
     const document = loaded.document;
     const item = target();
@@ -154,6 +159,7 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     }
     $('registry-session-context').textContent = summary.join(' · ');
     $('registry-session-context').hidden = !summary.length;
+    showPreparationNote(item.preparationNote);
     markPrepared.checked = item.preparation === 'ready';
     const caption = exam ? 'Preparado' : 'Preparada';
     markPrepared.setAttribute?.('aria-label', caption);
@@ -237,6 +243,7 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     activityActions.hidden = true;
     noteActions.replaceChildren?.();
     $('registry-title').textContent = '';
+    showPreparationNote();
     taskDateFields.forEach(field => { $('registry-' + field).value = ''; });
     if (linksSection) linksSection.hidden = true;
     if (makeResourceLink && resourcesSection) { resourcesSection.replaceChildren(); resourcesSection.hidden = true; }

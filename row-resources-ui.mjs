@@ -1,5 +1,5 @@
 import { safeResourceUrl, validGithubLocation, resourceTypes, effectiveResourceDestination, effectiveResourceDestinations, modulePublishedWebRoot, modulePublishedRepository } from './resources.mjs?v=20261109-common-preparation';
-import { taskLinkLabel, taskLinkTypes } from './task-links.mjs?v=20261128-rf44';
+import { taskLinkLabel, taskLinkTypesFor } from './task-links.mjs?v=20261213-exam-moodle';
 
 const groups = [
   { id:'assignment', label:'Tarea o enunciado', paths:['M9 5H6v16h12V5h-3','M9 3h6v4H9z','M9 11h6M9 15h6'] },
@@ -225,7 +225,7 @@ export function createRowResourcesUI({isBusy,canOpen,openPrivate,getModuleResour
   }
   function taskActions(task, openLinkEditor) {
     const actions = node('div', 'task-link-actions');
-    for (const type of taskLinkTypes) {
+    for (const type of taskLinkTypesFor(task.type)) {
       const resource = task.linkResources?.[type];
       const label = resource ? taskLinkLabel(type, resource.location.url)
         : type === 'assignment' ? 'Añadir enlace al enunciado' : 'Añadir enlace de Aula Virtual';

@@ -2,9 +2,9 @@ import { locationInput, resourceIsPrepared, resourceTypes } from './resources.mj
 import { taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
 import { canScheduleExam } from './task-plan.mjs?v=20261208-rf42';
 import { taskDateFields, taskDetails } from './module-views.mjs?v=20261208-mo-progress';
-import { taskLinkTypes, taskLinkValues } from './task-links.mjs?v=20261128-rf44';
+import { taskLinkTypes, taskLinkTypesFor, taskLinkValues } from './task-links.mjs?v=20261213-exam-moodle';
 import { presentationDefaults } from './task-cycle.mjs?v=20261208-mo-progress';
-import { renderRegistryResources } from './task-registry-ui.mjs?v=20261213-rf25';
+import { renderRegistryResources } from './task-registry-ui.mjs?v=20261213-quick-note';
 import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);
@@ -32,9 +32,9 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
   const errorMessage = $('registry-preparation-error');
   const input = id => $('preparation-new-' + id);
   const trackingControls = ['registry-presented', 'registry-corrected', ...taskDateFields.map(field => 'registry-' + field)];
-  const linkControls = taskLinkTypes.map(type => $('registry-link-' + type));
+  const linkControls = new Map(taskLinkTypes.map(key => [key, $('registry-link-' + key)]));
   const showTracking = () => !resourceKind(type.value);
-  const showLinks = () => type.value === 'task' && Boolean(context.document.unit || context.document.resources);
+  const editableLinkTypes = () => showTracking() ? taskLinkTypesFor(type.value) : [];
   const ready = () => input('ready').checked;
   function showError(text = '') {
     errorMessage.textContent = text;
@@ -59,7 +59,7 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
         ...Object.fromEntries(taskDateFields.map(field => [field, $('registry-' + field).value])),
         presented: $('registry-presented').checked, corrected: $('registry-corrected').checked,
       },
-      ...(showLinks() ? { links: Object.fromEntries(taskLinkTypes.map((key, index) => [key, linkControls[index].value.trim()])) } : {}),
+      links: Object.fromEntries(editableLinkTypes().map(key => [key, linkControls.get(key).value.trim()])),
     };
     return {
       ...identity, prepared: ready(), examPart: input('exam-part').value, locationKind: input('location-kind').value,
@@ -98,7 +98,9 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     $('registry-preparation-location-label').textContent = github ? 'Ruta o enlace privado de GitHub (.md)'
       : input('location-kind').value === 'workspace' ? 'Ruta relativa del archivo' : 'Enlace HTTPS';
     for (const id of ['registry-tracking-title', 'registry-dates', 'registry-checks']) $(id).hidden = material;
-    $('registry-links').hidden = !showLinks();
+    const linkTypes = editableLinkTypes();
+    $('registry-links').hidden = !linkTypes.length;
+    $('registry-link-assignment-field').hidden = !linkTypes.includes('assignment');
     const presented = exam ? 'Presentado' : 'Presentada';
     $('registry-presented-date-label').textContent = presented;
     $('registry-presented-label').textContent = presented;
@@ -147,6 +149,7 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     dialog.close();
     fields.hidden = true;
     input('note').value = '';
+    $('registry-link-assignment-field').hidden = false;
     associations.hidden = true;
     $('registry-preparation-delete').hidden = true;
     $('registry-sheet-download').hidden = true;
@@ -199,14 +202,14 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     $('registry-presented').checked = tracking.presented;
     $('registry-corrected').checked = tracking.corrected;
     const links = taskLinkValues(unit, item);
-    taskLinkTypes.forEach((key, index) => { linkControls[index].value = links[key]; });
+    for (const [key, control] of linkControls) control.value = links[key];
     showResources(entry, item, material, unit);
     fields.hidden = false;
     showFields();
     initial = JSON.stringify(read());
     availability();
     dialog.showModal();
-    const focusLink = options.focusLink && showLinks() ? $('registry-link-' + options.focusLink) : null;
+    const focusLink = editableLinkTypes().includes(options.focusLink) ? linkControls.get(options.focusLink) : null;
     (focusLink ?? (sessionId ? input('code') : item ? input('title') : type)).focus();
     onStateChange();
   }
@@ -216,7 +219,8 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     for (const control of fields.querySelectorAll('input, select, textarea')) control.disabled = disabled;
     for (const control of associations.querySelectorAll('input')) control.disabled = disabled;
     for (const id of trackingControls) $(id).disabled = disabled || !showTracking();
-    for (const control of linkControls) control.disabled = disabled || !showLinks();
+    const linkTypes = editableLinkTypes();
+    for (const [key, control] of linkControls) control.disabled = disabled || !linkTypes.includes(key);
     $('registry-postponement').disabled = true;
     const requiresDates = showTracking() && $('registry-presented').checked && !taskDetails(context.item).presented;
     for (const field of taskDateFields) $('registry-' + field).required = requiresDates;

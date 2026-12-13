@@ -4,7 +4,7 @@ import { hasTaskPlan, visiblePlanTasks } from './task-plan.mjs?v=20261109-common
 import { moduleWeekdays } from './common-course.mjs?v=20261109-common-preparation';
 import { shiftCalendarCells, groupShiftGaps } from './planning-shifts.mjs?v=20261109-common-preparation';
 import { excludedSession } from './replanning.mjs?v=20261109-common-preparation';
-import { taskLinkResource, taskLinkTypes } from './task-links.mjs?v=20261128-rf44';
+import { taskLinkResource, taskLinkTypesFor } from './task-links.mjs?v=20261213-exam-moodle';
 
 export const taskDateFields = ['presentedOn', 'dueOn', 'correctBy'];
 
@@ -91,8 +91,8 @@ export function weekdayOverview(module, records, common, month = '', { complete 
 export function moduleTasks(records, moduleCode, today) {
   const tasks = [];
   for (const { entry, document, registry } of records) {
-    const linkResources = target => target.type === 'exam' ? undefined
-      : Object.fromEntries(taskLinkTypes.map(type => [type, taskLinkResource(document, target, type)]));
+    const linkResources = target => Object.fromEntries(taskLinkTypesFor(target.type)
+      .map(type => [type, taskLinkResource(document, target, type)]));
     if (registry) {
       if ((moduleCode && entry.moduleCode !== moduleCode) || document.moduleCode !== entry.moduleCode) continue;
       for (const target of document.tasks) {
