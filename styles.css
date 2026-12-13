@@ -923,6 +923,7 @@ textarea{resize:vertical;line-height:1.6}
 #registry-preparation-associations legend { padding:0 4px; font-weight:650; }
 :is(#registry-preparation-fields,#registry-preparation-associations) .registry-preparation-choice { display:flex; align-items:flex-start; gap:8px; margin:10px 0; font-size:14px; font-weight:400; overflow-wrap:anywhere; }
 .registry-preparation-choice input { flex:0 0 auto; width:18px; height:18px; margin:2px 0; }
+#preparation-new-note { min-height:64px; }
 #registry-preparation-material details { margin-top:16px; }
 #registry-preparation-material textarea { min-height:72px; }
 #registry-preparation-delete { margin-right:auto; color:#9a342f; }

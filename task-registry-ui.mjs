@@ -7,8 +7,8 @@ import { createResourceIcon, resourceGroup } from './row-resources-ui.mjs?v=2026
 import { presentationDefaults } from './task-cycle.mjs?v=20261208-mo-progress';
 import { examSchedulingChoices, taskHeading, taskPostponementSessions } from './task-plan.mjs?v=20261208-rf42';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
-import { prepareTaskReadinessSave, PreparationError } from './preparation.mjs?v=20261213-unified-sheet';
-import { prepareActivitySheetSave } from './activity-sheet-edit.mjs?v=20261213-resource-selection';
+import { prepareTaskReadinessSave, PreparationError } from './preparation.mjs?v=20261213-rf25';
+import { prepareActivitySheetSave } from './activity-sheet-edit.mjs?v=20261213-rf25';
 import { saveErrorFeedback, isValidDate } from './core.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);

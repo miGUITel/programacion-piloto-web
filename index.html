@@ -11,11 +11,11 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261213-session-sheet">
+  <link rel="stylesheet" href="./styles.css?v=20261213-rf25">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
   <link rel="stylesheet" href="./course-plan.css?v=20261208-mo-progress">
-  <script type="module" src="./app.mjs?v=20261213-session-sheet"></script>
+  <script type="module" src="./app.mjs?v=20261213-rf25"></script>
 </head>
 <body>
   <header class="app-header">
@@ -273,6 +273,8 @@
             <label id="registry-preparation-session">Sesión prevista (opcional)<select id="preparation-new-session"></select></label>
           </div>
           <label class="registry-preparation-choice"><input id="preparation-new-ready" type="checkbox"><span id="preparation-new-ready-label">Preparada</span></label>
+          <label for="preparation-new-note">Nota de preparación (opcional)</label>
+          <textarea id="preparation-new-note" rows="2"></textarea>
           <label id="registry-preparation-exam-part" hidden>Parte del examen<select id="preparation-new-exam-part"></select></label>
           <div id="registry-preparation-material" hidden>
             <label>Destino<select id="preparation-new-location-kind"><option value="https">Enlace web</option><option value="github">Ficha privada en GitHub</option><option value="workspace">Archivo local</option></select></label>

@@ -1,11 +1,11 @@
-import { preparationMaterials, materialLabels, preparationValues, preparationSummary, preparationSnapshot, assertPreparationRead, PreparationError } from './preparation.mjs?v=20261213-unified-sheet';
+import { preparationMaterials, materialLabels, preparationValues, preparationSummary, preparationSnapshot, assertPreparationRead, PreparationError } from './preparation.mjs?v=20261213-rf25';
 import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261208-mo-progress';
-import { taskPreparationGroups, taskAdditionIssue, createPreparationTask, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
+import { taskPreparationGroups, taskAdditionIssue, createPreparationTask, taskRemovalIssue, taskType, updatePreparationNote } from './preparation-tasks.mjs?v=20261213-rf25';
 import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { removalImpact, removalWarning, taskLinks } from './preparation-links.mjs?v=20261109-common-preparation';
-import { savePreparationWithLinks } from './preparation-save.mjs?v=20261213-unified-sheet';
+import { savePreparationWithLinks } from './preparation-save.mjs?v=20261213-rf25';
 import { isCommonTeachingResource, materialPreparationState, resourceIsPrepared, resourcePreparationGroup, resourceTypes } from './resources.mjs?v=20261213-unified-sheet';
-import { editedTaskLinks, prepareActivitySheetSave, prepareMaterialSheetSave, updateSheetResource, updateSheetTask } from './activity-sheet-edit.mjs?v=20261213-resource-selection';
+import { editedTaskLinks, prepareActivitySheetSave, prepareMaterialSheetSave, updateSheetResource, updateSheetTask } from './activity-sheet-edit.mjs?v=20261213-rf25';
 import { saveTaskDocument, TaskEditError } from './task-edit.mjs?v=20261213-unified-sheet';
 import { taskLinkResource, taskLinkTypes } from './task-links.mjs?v=20261128-rf44';
 import { resourcePreparationImpact } from './preparation-resources.mjs?v=20261213-unified-sheet';
@@ -272,6 +272,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     const updated = structuredClone(item);
     updateSheetTask(snapshot, updated, { ...input, prepared: input.prepared ?? input.preparation === 'ready' }, { isNew: true });
     Object.assign(added, { code: updated.code, title: updated.title, type: input.type, preparation: input.preparation });
+    updatePreparationNote(added, updated.preparationNote ?? '');
     if (input.tracking) added.tracking = input.tracking;
     stageResourceRefs(next, snapshot, item, input.resourceIds);
     const links = editedTaskLinks(snapshot, item, input.links);
@@ -376,6 +377,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
         if (pending && !equal(resource, item) && !equal(resource, pending)) {
           throw new PreparationError('PREPARATION_LOCAL_CONFLICT', 'Este recurso tiene cambios pendientes en Preparación. Guarda ese borrador antes de cambiarlo también en la ficha.');
         }
+        if (pending && equal(resource, pending)) next.resourceChanges = next.resourceChanges.filter(candidate => candidate.id !== item.id);
         if (next.resetMaterialGroups.includes(resourcePreparationGroup(resource)) && resource.preparation !== item.preparation) {
           throw new PreparationError('PREPARATION_LOCAL_CONFLICT', 'El grupo de este recurso tiene una preparación pendiente de guardar. Confírmala antes de cambiar la marca individual.');
         }

@@ -23,15 +23,15 @@ import { createModuleViews } from './module-views-ui.mjs?v=20261208-mo-progress'
 import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261208-mo-progress';
 import { canScheduleExam, examSchedulingChoices, hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261208-rf42-ficha';
 import { createTaskPresentationUI, chooseSessionItem } from './task-presentation-ui.mjs?v=20261208-mo-progress';
-import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261213-session-sheet';
+import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261213-rf25';
 import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261213-session-sheet';
 import { createModuleProfileUI } from './module-profile-ui.mjs?v=20261111-followup';
 import { renderUnitInformation, sessionInformationLines } from './unit-information.mjs?v=20261109-common-preparation';
 import { createUnitCurriculumUI } from './unit-curriculum-ui.mjs?v=20261111-followup';
 import { followupCurriculum, unitFollowupAlerts } from './student-followup.mjs?v=20261113-followup';
 import { createStudentFollowupUI } from './student-followup-ui.mjs?v=20261113-ra-overview';
-import { createPreparationUI } from './preparation-ui.mjs?v=20261213-resource-selection';
-import { createPreparationItemUI } from './preparation-item-ui.mjs?v=20261213-session-sheet';
+import { createPreparationUI } from './preparation-ui.mjs?v=20261213-rf25';
+import { createPreparationItemUI } from './preparation-item-ui.mjs?v=20261213-rf25';
 import { createSessionEditorUI, bindSessionEditRow } from './session-editor-ui.mjs?v=20261208-mo-progress';
 
 const $ = (id) => document.getElementById(id);
@@ -118,7 +118,7 @@ function editorDirty() {
 }
 
 const meetingWorkOpen = () => Boolean(document.querySelector('#meeting-task-dialog[open],#meeting-minutes-dialog[open]'));
-function hasPendingChanges() { return meetingWorkUI.hasPending() || meetingsUI.hasPending() || dirty() || editorDirty() || presentationUI.isOpen() || (registryUI.hasPending() || taskNotesUI.hasPending()) || preparationUI.hasPending() || sessionEditorUI.hasPending() || resourcesUI.hasPending(); }
+function hasPendingChanges() { return meetingWorkUI.hasPending() || meetingsUI.hasPending() || dirty() || editorDirty() || presentationUI.isOpen() || (registryUI.hasPending() || taskNotesUI.hasPending() || preparationItemUI.hasPending()) || preparationUI.hasPending() || sessionEditorUI.hasPending() || resourcesUI.hasPending(); }
 
 function checked(value, entry = activeEntry) {
   const errors = validateDocument(value, entry ?? undefined);
@@ -1944,6 +1944,7 @@ const preparationUI = createPreparationUI({
     return '';
   },
   onSaved(entry, result, prepared) {
+    taskNotesUI.acceptActivitySave({ entry }, result);
     if (entry.path === activeEntry?.path) {
       savedDocument = copy(result.document); originalSha = result.sha; draft = prepared.unitDraft;
       failedSave = false; lastConfirmedAt = confirmationTime();

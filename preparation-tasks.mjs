@@ -1,5 +1,13 @@
 /** Individual preparation belongs to each official task, independently of its follow-up. */
 export const taskType = task => task.type || 'task';
+
+export function updatePreparationNote(item, note) {
+  if (note === undefined || note === item.preparationNote) return;
+  if (typeof note !== 'string') throw new Error('La nota de preparación debe ser texto.');
+  if (note.trim()) item.preparationNote = note;
+  else delete item.preparationNote;
+}
+
 export function taskRemovalIssue(document, id) {
   return document.tasks?.some(task => task.id === id) ? '' : 'El elemento ya no está en la lista oficial. Actualiza la preparación antes de eliminarlo.';
 }
@@ -39,6 +47,7 @@ export function createPreparationTask(document, input, id) {
   const ids = [document.unit.id, ...document.sessions.flatMap(session => [session.id, ...session.activities.map(activity => activity.id)]), ...(document.tasks ?? []).map(task => task.id)];
   if (typeof id !== 'string' || !id.trim() || ids.includes(id)) throw new Error('No se ha podido crear una identidad nueva. Vuelve a añadir el elemento.');
   const task = { id, code, title, type, approved: true, preparation: 'draft' };
+  updatePreparationNote(task, input.preparationNote);
   if (input.examPart) {
     if (type !== 'exam' || !['test', 'practical', 'both'].includes(input.examPart)) throw new Error('La parte del examen debe ser Test, Práctico o Test y práctico.');
     task.examPart = input.examPart;

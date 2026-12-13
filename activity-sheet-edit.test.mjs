@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareActivitySheetSave, prepareMaterialSheetSave } from './activity-sheet-edit.mjs?v=20261213-resource-selection';
-import { prepareTaskReadinessSave, preparationValues, preparePreparationSave } from './preparation.mjs?v=20261213-unified-sheet';
+import { prepareActivitySheetSave, prepareMaterialSheetSave, updateSheetResource } from './activity-sheet-edit.mjs?v=20261213-rf25';
+import { prepareTaskReadinessSave, preparationValues, preparePreparationSave } from './preparation.mjs?v=20261213-rf25';
 import { sessionPreparation } from './session-preparation.mjs?v=20261213-unified-sheet';
 import { taskLinkValues } from './task-links.mjs?v=20261128-rf44';
 
@@ -37,6 +37,7 @@ const itemInput = {
   sessionId: 's1', resourceIds: ['assignment'],
   tracking: { presentedOn: '', dueOn: '', correctBy: '', presented: false, corrected: false },
 };
+const preparationNote = 'He añadido preguntas más sencillas.\nHe reducido las prácticas.';
 
 test('one activity save merges its dates and identity while keeping other pending edits', () => {
   const document = fixture(), current = active(document);
@@ -142,11 +143,71 @@ test('a new task and its generated links reach the saved document and the Unit d
     id: 'new-task', title: 'Nueva', code: '0202', type: 'task', preparation: 'ready',
     links: { assignment: 'https://example.org/nueva' }, linkIds: { assignment: 'new-link' },
     tracking: { dueOn: '2099-01-12' },
+    preparationNote,
   });
   const prepared = preparePreparationSave({ document, sha: 'v1' }, entry, values, current);
   for (const candidate of [prepared.document, prepared.unitDraft]) {
     assert.deepEqual(candidate.tasks.at(-1).resourceRefs, ['new-link']);
     assert.equal(candidate.resources.find(item => item.id === 'new-link').location.url, 'https://example.org/nueva');
     assert.deepEqual(candidate.tasks.at(-1).task, { dueOn: '2099-01-12' });
+    assert.equal(candidate.tasks.at(-1).preparationNote, preparationNote);
   }
+});
+
+test('a preparation note belongs to its task or exam and preserves Unit drafts and teaching notes', () => {
+  for (const [index, input] of [[0, itemInput],
+    [1, { ...itemInput, type: 'exam', code: '02ex', title: 'Examen', sessionId: 's2', resourceIds: [] }]]) {
+    const document = fixture(), current = active(document);
+    const item = document.tasks[index];
+    item.teachingNotes = { feedback: 'Feedback guardado' };
+    current.draft.tasks[index].teachingNotes = { feedback: 'Feedback pendiente' };
+    current.draft.sessions[0].activities[0].observations = 'Observación pendiente';
+    const target = { entry, officialTaskId: item.id };
+    const expected = structuredClone(document);
+    expected.tasks[index].preparationNote = preparationNote;
+    const saved = prepareActivitySheetSave({ document, sha: 'v1' }, target, { ...input, preparationNote }, current);
+    assert.deepEqual(saved.document, expected);
+    assert.equal(saved.unitDraft.tasks[index].preparationNote, preparationNote);
+    assert.equal(saved.unitDraft.tasks[index].teachingNotes.feedback, 'Feedback pendiente');
+    assert.equal(saved.unitDraft.sessions[0].activities[0].observations, 'Observación pendiente');
+    const cleared = prepareActivitySheetSave({ document: saved.document, sha: 'v2' }, target, { ...input, preparationNote: '' });
+    assert.deepEqual(cleared.document, document);
+    current.draft.tasks[index].preparationNote = 'Otro borrador';
+    assert.throws(() => prepareActivitySheetSave({ document, sha: 'v1' }, target, { ...input, preparationNote }, current), /dos cambios distintos/);
+  }
+});
+
+test('historical results retain their ID and format when adding a preparation note', () => {
+  const task = { id: 'old-exam', unitCode: 'UT02', type: 'exam', code: '02ex', title: 'Examen anterior' };
+  const document = { schemaVersion: 1, moduleCode: 'LM', tasks: [task] };
+  const target = { entry: { moduleCode: 'LM', path: 'LM/tasks.json' }, registryTaskId: task.id };
+  const saved = prepareActivitySheetSave({ document, sha: 'v1' }, target, {
+    type: 'exam', code: task.code, title: task.title, prepared: false, preparationNote,
+  });
+  assert.deepEqual(saved.document, { ...document, tasks: [{ ...task, preparationNote }] });
+  assert.equal(saved.unitDraft, null);
+});
+
+test('a material note is independent of its description and retained on creation and removal of the note', () => {
+  const document = fixture(), material = document.resources.find(item => item.id === 'ppt');
+  material.description = 'Uso didáctico de la PPT';
+  const current = active(document);
+  current.draft.sessions[0].activities[0].observations = 'Observación pendiente';
+  const input = {
+    type: material.type, title: material.title, prepared: true, locationKind: 'https',
+    location: material.location.url, description: material.description, common: false, taskIds: [],
+  };
+  const changes = prepareMaterialSheetSave({ document, sha: 'v1' }, entry, material.id, { ...input, preparationNote }, current);
+  const expected = structuredClone(document), expectedMaterial = expected.resources.find(item => item.id === material.id);
+  expectedMaterial.preparationNote = preparationNote;
+  assert.deepEqual(changes.document, expected);
+  assert.equal(changes.unitDraft.resources.find(item => item.id === material.id).preparationNote, preparationNote);
+  assert.equal(changes.unitDraft.sessions[0].activities[0].observations, 'Observación pendiente');
+  const cleared = prepareMaterialSheetSave({ document: changes.document, sha: 'v2' }, entry, material.id, { ...input, preparationNote: '' });
+  assert.deepEqual(cleared.document, document);
+  const values = preparationValues(document);
+  values.resourceChanges.push(updateSheetResource(document, undefined, { ...input, title: 'PPT nueva', preparationNote }, 'new-ppt'));
+  const saved = preparePreparationSave({ document, sha: 'v1' }, entry, values, current);
+  assert.equal(saved.document.resources.at(-1).preparationNote, preparationNote);
+  assert.equal(saved.unitDraft.resources.at(-1).preparationNote, preparationNote);
 });

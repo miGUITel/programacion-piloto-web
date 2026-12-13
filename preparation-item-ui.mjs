@@ -4,7 +4,7 @@ import { canScheduleExam } from './task-plan.mjs?v=20261208-rf42';
 import { taskDateFields, taskDetails } from './module-views.mjs?v=20261208-mo-progress';
 import { taskLinkTypes, taskLinkValues } from './task-links.mjs?v=20261128-rf44';
 import { presentationDefaults } from './task-cycle.mjs?v=20261208-mo-progress';
-import { renderRegistryResources } from './task-registry-ui.mjs?v=20261213-session-sheet';
+import { renderRegistryResources } from './task-registry-ui.mjs?v=20261213-rf25';
 import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);
@@ -47,7 +47,10 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     return [...kept, ...controls.filter(control => control.checked && !initialIds.includes(control.value)).map(control => control.value)];
   };
   function read() {
-    const identity = { type: type.value === 'exam-resource' ? 'exam' : type.value, title: input('title').value };
+    const identity = {
+      type: type.value === 'exam-resource' ? 'exam' : type.value,
+      title: input('title').value, preparationNote: input('note').value,
+    };
     if (!resourceKind(type.value)) return {
       ...identity, code: input('code').value, sessionId: input('session').value,
       examPart: input('exam-part').value, prepared: ready(), preparation: ready() ? 'ready' : 'draft',
@@ -143,6 +146,7 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     context = null; initial = null; blocked = false;
     dialog.close();
     fields.hidden = true;
+    input('note').value = '';
     associations.hidden = true;
     $('registry-preparation-delete').hidden = true;
     $('registry-sheet-download').hidden = true;
@@ -163,6 +167,7 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     input('code').value = item?.code ?? '';
     setExamParts(item?.examPart ?? '');
     input('ready').checked = material ? Boolean(item && resourceIsPrepared(unit, item)) : item?.preparation === 'ready';
+    input('note').value = item?.preparationNote ?? '';
     input('location-kind').value = item?.location?.kind ?? 'https';
     input('location').value = locationInput(item?.location);
     input('public').checked = item?.location?.public === true;

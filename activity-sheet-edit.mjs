@@ -1,14 +1,19 @@
-import { assertPreparationRead, PreparationError, updatePreparationGroup, updateUnitPreparation } from './preparation.mjs?v=20261213-unified-sheet';
+import { assertPreparationRead, PreparationError, updatePreparationGroup, updateUnitPreparation } from './preparation.mjs?v=20261213-rf25';
 import { assertTaskRead, patchTaskLinks, taskEditTarget, taskTypeChangeIssue, updatePlannedTaskSession,
   mergeTaskFollowup, updateTaskFollowup, updateTaskIdentity } from './task-edit.mjs?v=20261213-unified-sheet';
 import { taskDetails } from './module-views.mjs?v=20261208-mo-progress';
 import { validateDocument, validateTaskRegistry } from './core.mjs?v=20261208-mo-progress';
 import { resourceFromInput, resourceIsPrepared, isCommonTeachingResource } from './resources.mjs?v=20261213-unified-sheet';
-import { taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
+import { taskType, updatePreparationNote } from './preparation-tasks.mjs?v=20261213-rf25';
 import { removalImpact } from './preparation-links.mjs?v=20261109-common-preparation';
 import { taskLinkValues } from './task-links.mjs?v=20261128-rf44';
 
 const equal = (before, after) => JSON.stringify(before) === JSON.stringify(after);
+function onlyPreparationNoteChanged(before, after) {
+  const { preparationNote: beforeNote, ...beforeFields } = before;
+  const { preparationNote: afterNote, ...afterFields } = after;
+  return afterNote !== beforeNote && equal(afterFields, beforeFields);
+}
 function conflict() {
   throw new PreparationError('PREPARATION_LOCAL_CONFLICT', 'Hay dos cambios distintos en la ficha y en el borrador de Unidad. Revisa ambos borradores antes de guardar.');
 }
@@ -30,7 +35,7 @@ function mergeFields(before, after, local, keys = new Set([...Object.keys(before
 
 function rebaseDetails(before, after, local) {
   mergeTaskFollowup(before, after, local);
-  mergeFields(before, after, local, ['code', 'title', 'type', 'examPart', 'preparation', 'presentation', 'resourceRefs']);
+  mergeFields(before, after, local, ['code', 'title', 'type', 'examPart', 'preparation', 'preparationNote', 'presentation', 'resourceRefs']);
 }
 
 function readiness(item, ready, previousReady) {
@@ -56,6 +61,7 @@ export function updateSheetTask(document, task, input, { isNew = false } = {}) {
   if (input.examPart && type === 'exam') task.examPart = input.examPart;
   else delete task.examPart;
   readiness(task, input.prepared, task.preparation === 'ready');
+  updatePreparationNote(task, input.preparationNote);
   if (document.unit) {
     if (!equal(task.resourceRefs ?? [], input.resourceIds)) task.resourceRefs = [...input.resourceIds];
     if (!isNew) updatePlannedTaskSession(document, task, input.sessionId);
@@ -107,7 +113,9 @@ export function prepareActivitySheetSave(loaded, row, input, active, records = [
         if (unitDraft) updatePreparationGroup(unitDraft, group);
       }
     }
-    refreshPreparation(document, unitDraft, previous, records);
+    if (!onlyPreparationNoteChanged(before, task) || !equal(document.resources, previous.resources)) {
+      refreshPreparation(document, unitDraft, previous, records);
+    }
   }
   verify(document, row.entry, Boolean(row.registryTaskId));
   return { document, unitDraft };
@@ -115,9 +123,11 @@ export function prepareActivitySheetSave(loaded, row, input, active, records = [
 
 export function updateSheetResource(document, item, input, id) {
   const preparation = input.prepared ? 'ready' : 'draft';
-  return resourceFromInput({
+  const updated = resourceFromInput({
     ...input, preparation: item && resourceIsPrepared(document, item) === input.prepared ? undefined : preparation,
   }, id, item, { allowMissingDestination: true });
+  updatePreparationNote(updated, input.preparationNote);
+  return updated;
 }
 
 export function prepareMaterialSheetSave(loaded, entry, id, input, active, records = []) {
@@ -149,7 +159,11 @@ export function prepareMaterialSheetSave(loaded, entry, id, input, active, recor
   };
   apply(document);
   if (unitDraft) apply(unitDraft);
-  refreshPreparation(document, unitDraft, previous, records);
+  if (!onlyPreparationNoteChanged(resource, updated)
+    || !equal(previous.unit.commonResourceRefs, document.unit.commonResourceRefs)
+    || !equal(previous.tasks, document.tasks)) {
+    refreshPreparation(document, unitDraft, previous, records);
+  }
   verify(document, entry, false);
   return { document, unitDraft };
 }

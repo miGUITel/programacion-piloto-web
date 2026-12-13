@@ -1,6 +1,6 @@
 /** RF 28: preparation is derived from resources, never manual session checks. */
 import { sessionPreparation } from './session-preparation.mjs?v=20261213-unified-sheet';
-import { taskPreparationGroups, createPreparationTask, preparationTaskIdentity, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
+import { taskPreparationGroups, createPreparationTask, preparationTaskIdentity, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261213-rf25';
 import { detachTaskLinks, sameTaskLinks } from './preparation-links.mjs?v=20261109-common-preparation';
 import { applyPreparationResources, mergePreparationResources } from './preparation-resources.mjs?v=20261213-unified-sheet';
 import { materialPreparationState, resourcePreparationGroup, validateCommonPreparationResources } from './resources.mjs?v=20261213-unified-sheet';
