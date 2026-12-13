@@ -160,6 +160,10 @@ textarea{resize:vertical;line-height:1.6}
 .field-help{font-size:10px;color:var(--muted);margin:8px 0 15px;line-height:1.6}
 .connect-button{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:22px;font-size:12px;padding:12px 15px}
 .connect-button span{font-size:19px;line-height:16px}
+
+/* A password manager may fill the field without dispatching an input event. */
+#token:is(:autofill, :-webkit-autofill) { animation: login-token-autofill 1ms; }
+@keyframes login-token-autofill { from { --login-autofill: 0; } to { --login-autofill: 1; } }
 .message:empty{display:none}
 .message{padding:12px 14px;border:1px solid #bacdc0;border-radius:6px;font-size:12px;background:#edf4ed;color:#274f42;margin-top:14px;line-height:1.5}
 .message.error{background:#fff0e9;border-color:#e7c2b0;color:#903c2b}
