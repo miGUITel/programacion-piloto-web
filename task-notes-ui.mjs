@@ -21,7 +21,7 @@ export function createTaskNotesUI({ isBusy, setBusy, canOpen = () => true, verif
   const closeButton = make('button', 'task-notes-close', 'button button-secondary', 'Cerrar'); closeButton.type = 'button';
   header.append(title, closeButton);
   const scope = make('p', 'task-notes-scope', 'scope-note');
-  const tabs = node('div', 'task-notes-tabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Notas de la tarea');
+  const tabs = node('div', 'task-notes-tabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Notas de la actividad');
   for (const [key, text] of [['feedback', 'Feedback al grupo'], ['improvements', 'Mejoras']]) {
     const button = make('button', 'task-notes-' + key + '-tab', 'button button-secondary', text); button.type = 'button';
     button.addEventListener('click', () => { if (!isBusy()) { mode = key; showMode(); } }); tabs.append(button);
@@ -91,6 +91,13 @@ export function createTaskNotesUI({ isBusy, setBusy, canOpen = () => true, verif
     if (isBusy()) return;
     dialog.close(); onStateChange(); restorePosition(position); returnFocus?.focus?.({ preventScroll: true });
   }
+  function acceptActivitySave(row, result) {
+    if (!pending() || blocked || current.entry.path !== row.entry.path) return;
+    const saved = taskEditTarget(result.document, current);
+    if (!saved || !equal(saved.teachingNotes, target().teachingNotes)) return;
+    loaded = result;
+    current = { ...current, code: saved.code ?? current.code, title: saved.title ?? current.title, type: saved.type ?? current.type };
+  }
   function clear() {
     current = null; loaded = null; values = null; blocked = false; sourceStore = null; position = null; returnFocus = null;
     dialog.close(); title.textContent = ''; scope.textContent = ''; feedback.value = ''; improvements.replaceChildren(); message();
@@ -101,19 +108,26 @@ export function createTaskNotesUI({ isBusy, setBusy, canOpen = () => true, verif
     if (!stores.has(code)) stores.set(code, registryStore ? registryStore(code) : new TaskRegistryStore({ token, moduleCode: code }));
     return stores.get(code);
   }
-  async function open(row, requestedMode = 'feedback', reloading = false) {
+  async function open(row, requestedMode = 'feedback', reloading = false, returnPosition = null) {
     if (isBusy() || !token || !row?.entry) return false;
     const key = taskNotesKey(row), same = current && taskNotesKey(current) === key;
     if (!reloading && current && pending()) {
       if (!same) { onChange('Hay un borrador de notas de otra tarea. Guárdalo o descártalo desde Revisar GitHub antes de abrir otra.', 'warning'); return false; }
       mode = requestedMode === 'improvements' ? 'improvements' : 'feedback'; showMode();
       if (current.entry.path !== row.entry.path) { blocked = true; message('Esta tarea ha cambiado de documento. Conserva el borrador y revisa su ubicación antes de reenviarlo.', 'warning'); }
-      if (!dialog.open) { returnFocus = document.activeElement; dialog.showModal(); }
+      if (!dialog.open) {
+        position = returnPosition ?? capturePosition();
+        returnFocus = returnPosition ? null : document.activeElement;
+        dialog.showModal();
+      }
       availability(); onStateChange(); return true;
     }
     if (!reloading && (!canOpen(row) || dialog.open && !same)) return false;
     const previousMode = mode; mode = requestedMode === 'improvements' ? 'improvements' : 'feedback';
-    if (!reloading) { position = capturePosition(); returnFocus = document.activeElement; }
+    if (!reloading) {
+      position = returnPosition ?? capturePosition();
+      returnFocus = returnPosition ? null : document.activeElement;
+    }
     setBusy(true);
     try {
       const candidate = storeFor(row), result = await candidate.load();
@@ -122,7 +136,7 @@ export function createTaskNotesUI({ isBusy, setBusy, canOpen = () => true, verif
       prepareTaskNotesSave(result, row, taskNotesValues(taskEditTarget(result.document, row)), getActive());
       sourceStore = candidate; current = structuredClone(row); loaded = result; blocked = false; fill(); message();
       const item = target(); title.textContent = taskHeading(row.entry.moduleCode, item.code || row.code, item.title || row.title);
-      scope.textContent = `${row.entry.moduleCode} · ${row.entry.unitCode || item.unitCode || ''} · Notas de esta tarea. Guardado independiente.`;
+      scope.textContent = `${row.entry.moduleCode} · ${row.entry.unitCode || item.unitCode || ''} · Notas de ${item.type === 'exam' ? 'este examen' : 'esta tarea'}. Guardado independiente.`;
       if (!dialog.open) dialog.showModal(); return true;
     } catch (error) {
       mode = previousMode;
@@ -169,6 +183,6 @@ export function createTaskNotesUI({ isBusy, setBusy, canOpen = () => true, verif
   closeButton.addEventListener('click', close);
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   showMode(); availability();
-  return { connect(value) { token = value; }, disconnect() { clear(); token = null; stores.clear(); }, open, close, availability,
+  return { connect(value) { token = value; }, disconnect() { clear(); token = null; stores.clear(); }, open, close, availability, acceptActivitySave,
     isOpen: () => dialog.open, hasPending: pending, isBlocked: () => blocked, current: () => current ? structuredClone(current) : null };
 }

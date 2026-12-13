@@ -4,7 +4,7 @@ import { canScheduleExam } from './task-plan.mjs?v=20261208-rf42';
 import { taskDateFields, taskDetails } from './module-views.mjs?v=20261208-mo-progress';
 import { taskLinkTypes, taskLinkValues } from './task-links.mjs?v=20261128-rf44';
 import { presentationDefaults } from './task-cycle.mjs?v=20261208-mo-progress';
-import { renderRegistryResources } from './task-registry-ui.mjs?v=20261213-resource-selection';
+import { renderRegistryResources } from './task-registry-ui.mjs?v=20261213-session-sheet';
 import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);
@@ -144,6 +144,7 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     dialog.close();
     fields.hidden = true;
     associations.hidden = true;
+    $('registry-preparation-delete').hidden = true;
     $('registry-sheet-download').hidden = true;
     $('registry-resources').replaceChildren(); $('registry-resources').hidden = true;
     showError();
@@ -178,7 +179,7 @@ export function createPreparationItemUI({ isBusy, makeResourceLink, onStateChang
     $('registry-session-context').textContent = '';
     $('registry-session-context').hidden = true;
     $('registry-followup').replaceChildren();
-    for (const id of ['registry-mark-prepared-label', 'registry-postponement-field', 'registry-postpone',
+    for (const id of ['registry-mark-prepared-label', 'registry-activity-actions', 'registry-postponement-field', 'registry-postpone',
       'registry-return-presentation', 'registry-message', 'registry-recovery-actions']) $(id).hidden = true;
     $('registry-preparation-delete').hidden = !(options.remove || options.beginRemoval);
     $('registry-save').hidden = false;

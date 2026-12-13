@@ -35,7 +35,7 @@ export function renderRegistryResources(container, resources, moduleCode, link) 
 }
 
 /** One independent editor for official, legacy and historic tasks. */
-export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onStateChange, unitStore, getActive, onSaved, onBlocked, capturePosition, restorePosition, makeResourceLink, getPreparationRecords = () => [], itemEditor, beginRemoval, isPreparationItemOpen = () => false, makeExamAction = () => null }) {
+export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onStateChange, unitStore, getActive, onSaved, onBlocked, capturePosition, restorePosition, makeResourceLink, getPreparationRecords = () => [], itemEditor, beginRemoval, isPreparationItemOpen = () => false, makeExamAction = () => null, makeTaskNotesActions, openTaskNotes }) {
   let token = null, current = null, loaded = null, blocked = false, sourceStore = null, position = null;
   let sessionContext = null;
   const stores = new Map(), records = new Map(); let failures = [];
@@ -43,6 +43,9 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   const resourcesSection = $('registry-resources');
   const markPrepared = $('registry-mark-prepared');
   const markPreparedLabel = $('registry-mark-prepared-label');
+  const activityActions = $('registry-activity-actions');
+  const editSheet = $('registry-edit-sheet');
+  const noteActions = $('registry-task-notes');
   const linkInputs = new Map(taskLinkTypes.map(type => [type, $('registry-link-' + type)]).filter(([, input]) => input));
   const postponing = () => sessionContext?.action === 'postpone';
   const schedulingExam = () => sessionContext?.action === 'schedule-exam';
@@ -85,11 +88,15 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   }
   const changed = () => JSON.stringify(readForm()) !== JSON.stringify(postponing() || inspecting() ? {} : savedForm());
   const pending = () => Boolean(loaded && (blocked || changed()));
+  const canSwitchEditor = () => Boolean(loaded && !isBusy() && !blocked && !planningOnly() && !isPreparationItemOpen());
   function message(value = '', kind = '') { $('registry-message').textContent = value; $('registry-message').className = 'message ' + kind; $('registry-message').hidden = !value; }
   function availability() {
     if (isPreparationItemOpen()) return;
     markPreparedLabel.hidden = !canMarkPrepared();
     markPrepared.disabled = isBusy() || blocked || markPreparedLabel.hidden;
+    activityActions.hidden = !itemEditor || !current?.officialTaskId || !(position?.sessionControlId || position?.bandControlId) || planningOnly();
+    editSheet.disabled = !canSwitchEditor();
+    if (makeTaskNotesActions) for (const button of noteActions.querySelectorAll('button')) button.disabled = !canSwitchEditor();
     $('registry-save').disabled = isBusy() || blocked || !loaded || !changed();
     $('registry-postpone').disabled = isBusy() || blocked;
     $('registry-return-presentation').disabled = isBusy() || blocked;
@@ -152,6 +159,11 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     markPrepared.setAttribute?.('aria-label', caption);
     if (markPreparedLabel.lastElementChild) markPreparedLabel.lastElementChild.textContent = caption;
   }
+  function showTaskNotesActions(item) {
+    if (!makeTaskNotesActions || !openTaskNotes || !current.officialTaskId) return;
+    const row = { ...current, code: item.code, title: item.title, type: item.type, teachingNotes: item.teachingNotes };
+    noteActions.replaceChildren(makeTaskNotesActions(row, mode => switchEditor((task, previous) => openTaskNotes(task, mode, previous))));
+  }
   function showSessionContext() {
     const document = loaded.document;
     const item = target();
@@ -197,6 +209,23 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     }
     availability(); onStateChange();
   }
+  function hasQuickDraft() {
+    if (!recording()) return changed();
+    const item = target(), date = session()?.date, saved = taskDetails(item);
+    const baseline = saved.presented ? saved : {
+      ...presentationDefaults(item, date), ...(date ? { presentedOn: date } : {}), presented: true, corrected: saved.corrected,
+    };
+    return Object.entries(readTracking()).some(([field, value]) => value !== baseline[field]);
+  }
+  function switchEditor(openEditor) {
+    if (!canSwitchEditor() || activityActions.hidden) return;
+    if (hasQuickDraft() && !window.confirm('Hay cambios sin guardar en el seguimiento. ¿Quieres descartarlos para abrir el otro editor?')) return;
+    const task = current, previous = position;
+    clear();
+    onStateChange();
+    restorePosition(previous);
+    return openEditor(task, previous);
+  }
   function close() {
     if (isBusy() || isPreparationItemOpen() || (pending() && !window.confirm('Hay cambios sin guardar en esta tarea. ¿Descartarlos y cerrar?'))) return;
     const previous = position; clear(); onStateChange(); restorePosition(previous);
@@ -205,6 +234,8 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     current = null; loaded = null; blocked = false; sourceStore = null; position = null;
     sessionContext = null;
     if (!isPreparationItemOpen()) $('registry-dialog').close();
+    activityActions.hidden = true;
+    noteActions.replaceChildren?.();
     $('registry-title').textContent = '';
     taskDateFields.forEach(field => { $('registry-' + field).value = ''; });
     if (linksSection) linksSection.hidden = true;
@@ -238,6 +269,7 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
       $('registry-recovery-actions').hidden = false;
       remember(task, result);
       const item = target(); $('registry-title').textContent = taskHeading(task.entry.moduleCode, item.code || task.code, item.title || task.title);
+      showTaskNotesActions(item);
       if ($('registry-followup')) $('registry-followup').textContent = '';
       const followup = makeExamAction(task); if (followup) $('registry-followup')?.append(followup);
       if (action) $(action === 'presented' ? 'registry-presented' : 'registry-corrected').checked = value;
@@ -309,10 +341,10 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
       if (confirmed) markPrepared.focus?.({ preventScroll: true });
     }
   });
-  async function edit(task, focusLink) {
+  async function edit(task, focusLink, returnPosition) {
     if ((!task.officialTaskId && !task.registryTaskId) || !itemEditor) return open(task, undefined, undefined, false, focusLink);
     if (isBusy() || !token || $('registry-dialog').open || !canOpen(task)) return;
-    const previousPosition = capturePosition();
+    const previousPosition = returnPosition ?? capturePosition();
     let read, candidate;
     setBusy(true);
     try {
@@ -324,7 +356,10 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
       if (error.code === 'TASK_UNIT_STALE') onBlocked(task, error);
       onChange(error instanceof TaskEditError ? error.message : 'No se ha podido leer la ficha.', 'error');
     } finally { setBusy(false); }
-    if (!read) return;
+    if (!read) {
+      restorePosition(previousPosition);
+      return;
+    }
     const base = read;
     const item = taskEditTarget(base.document, task);
     itemEditor.open({
@@ -379,6 +414,7 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     const link = document.createElement('a'); link.href = url; link.download = current.entry.moduleCode + '-' + (current.registryTaskId ? 'tareas' : current.entry.unitCode) + '-borrador-tarea.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('registry-close').addEventListener('click', close);
+  editSheet.addEventListener('click', () => switchEditor((task, previous) => edit(task, undefined, previous)));
   $('registry-dialog').addEventListener('cancel', event => { if (!isPreparationItemOpen()) { event.preventDefault(); close(); } });
   $('registry-postpone').addEventListener('click', () => {
     if (isBusy() || blocked || sessionContext?.action !== 'present') return;

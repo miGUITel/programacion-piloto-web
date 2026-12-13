@@ -11,11 +11,11 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261213-resource-selection">
+  <link rel="stylesheet" href="./styles.css?v=20261213-session-sheet">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
   <link rel="stylesheet" href="./course-plan.css?v=20261208-mo-progress">
-  <script type="module" src="./app.mjs?v=20261213-resource-selection"></script>
+  <script type="module" src="./app.mjs?v=20261213-session-sheet"></script>
 </head>
 <body>
   <header class="app-header">
@@ -254,6 +254,10 @@
           <label class="registry-preparation-choice" id="registry-mark-prepared-label" hidden>
             <input id="registry-mark-prepared" type="checkbox"><span>Preparada</span>
           </label>
+          <div id="registry-activity-actions" class="registry-activity-actions" role="group" aria-label="Acciones de la ficha" hidden>
+            <button id="registry-edit-sheet" class="button button-small" type="button" aria-haspopup="dialog"><span aria-hidden="true">✎</span> Editar ficha</button>
+            <div id="registry-task-notes"></div>
+          </div>
         </div>
         <div id="registry-resources" class="registry-resources" role="group" aria-label="Recursos de la actividad" hidden></div>
         <p id="registry-help" class="field-help">Las notas pendientes de Unidad se conservan.</p>

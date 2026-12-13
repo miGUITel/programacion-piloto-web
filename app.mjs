@@ -23,15 +23,15 @@ import { createModuleViews } from './module-views-ui.mjs?v=20261208-mo-progress'
 import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261208-mo-progress';
 import { canScheduleExam, examSchedulingChoices, hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261208-rf42-ficha';
 import { createTaskPresentationUI, chooseSessionItem } from './task-presentation-ui.mjs?v=20261208-mo-progress';
-import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261213-resource-selection';
-import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261208-mo-progress';
+import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261213-session-sheet';
+import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261213-session-sheet';
 import { createModuleProfileUI } from './module-profile-ui.mjs?v=20261111-followup';
 import { renderUnitInformation, sessionInformationLines } from './unit-information.mjs?v=20261109-common-preparation';
 import { createUnitCurriculumUI } from './unit-curriculum-ui.mjs?v=20261111-followup';
 import { followupCurriculum, unitFollowupAlerts } from './student-followup.mjs?v=20261113-followup';
 import { createStudentFollowupUI } from './student-followup-ui.mjs?v=20261113-ra-overview';
 import { createPreparationUI } from './preparation-ui.mjs?v=20261213-resource-selection';
-import { createPreparationItemUI } from './preparation-item-ui.mjs?v=20261213-resource-selection';
+import { createPreparationItemUI } from './preparation-item-ui.mjs?v=20261213-session-sheet';
 import { createSessionEditorUI, bindSessionEditRow } from './session-editor-ui.mjs?v=20261208-mo-progress';
 
 const $ = (id) => document.getElementById(id);
@@ -705,20 +705,22 @@ function makeRowResources(session, activity) {
   return cell;
 }
 
-function makeTaskNotesActions(task) {
+function makeTaskNotesActions(task, open = mode => taskNotesUI.open(task, mode)) {
   const actions = node('div', 'task-notes-actions');
   const notes = task.teachingNotes ?? {};
+  const exam = task.type === 'exam';
   for (const [mode, field, label, content] of [
     ['feedback', 'observations', 'Feedback al grupo', Boolean(notes.feedback?.trim())],
-    ['improvements', 'improvements', 'Mejoras de la tarea', Boolean(notes.improvements?.length)]
+    ['improvements', 'improvements', exam ? 'Mejoras del examen' : 'Mejoras de la tarea', Boolean(notes.improvements?.length)]
   ]) {
     const button = node('button', `task-note-button${content ? ' has-content' : ''}`);
     button.type = 'button'; button.dataset.taskNotes = mode; button.dataset.taskAction = 'notes-' + mode;
     button.dataset.taskId = task.officialTaskId || task.registryTaskId || task.activityId || task.sessionId;
     button.title = `${label}: ${task.code} · ${task.title}`;
     button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-haspopup', 'dialog');
     button.append(noteIcon(field));
-    button.addEventListener('click', () => { if (!busy) taskNotesUI.open(task, mode); });
+    button.addEventListener('click', () => { if (!busy) open(mode); });
     actions.append(button);
   }
   return actions;
@@ -1787,6 +1789,8 @@ const registryUI = createTaskRegistryUI({ isBusy: () => busy, setBusy, onStateCh
   isPreparationItemOpen: preparationItemUI.isOpen, itemEditor: preparationItemUI,
   beginRemoval: task => preparationUI.open(task.entry, { removeTaskId: task.officialTaskId }),
   makeResourceLink: (resource, code, label) => rowResourcesUI.link(resource, code, label),
+  makeTaskNotesActions,
+  openTaskNotes: (task, mode, position) => taskNotesUI.open(task, mode, false, position),
   getPreparationRecords: confirmedRecords,
   canOpen(task) {
     if (libraryIntegrity([...libraryRecords(), ...registryUI.records()]).some(issue => issue.code === 'DUPLICATE_TASK' && issue.moduleCode === task.entry.moduleCode && issue.taskId === (task.officialTaskId || task.registryTaskId))) {
@@ -1803,6 +1807,7 @@ const registryUI = createTaskRegistryUI({ isBusy: () => busy, setBusy, onStateCh
     documentStores.set(entry.path, candidate); return candidate;
   },
   onSaved(task, result, prepared) {
+    taskNotesUI.acceptActivitySave(task, result);
     if (task.registryTaskId) return;
     if (task.entry.path === activeEntry?.path) {
       savedDocument = copy(result.document); originalSha = result.sha;

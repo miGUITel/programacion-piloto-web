@@ -913,6 +913,9 @@ textarea{resize:vertical;line-height:1.6}
 .task-date-inputs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .registry-context { display:flex; align-items:center; flex-wrap:wrap; column-gap:12px; }
 .registry-context .registry-preparation-choice { display:flex; align-items:center; gap:7px; margin:4px 0; }
+.registry-activity-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:4px 0 4px auto; }
+.registry-activity-actions .button { min-height:30px; padding:4px 8px; }
+@media(max-width:600px) { .registry-activity-actions .button { min-height:44px; } }
 .registry-resources { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
 #registry-tracking-title { margin:18px 0 0; }
 .registry-preparation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; }
