@@ -11,11 +11,11 @@
   <link rel="icon" href="./favicon.ico?v=20261029" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261029">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261029">
-  <link rel="stylesheet" href="./styles.css?v=20261211-preparation-items">
+  <link rel="stylesheet" href="./styles.css?v=20261213-resource-selection">
   <link rel="stylesheet" href="./weekly-schedule.css?v=20261202-rf36">
   <link rel="stylesheet" href="./task-notes.css?v=20261102-ppt-guided-icons">
   <link rel="stylesheet" href="./course-plan.css?v=20261208-mo-progress">
-  <script type="module" src="./app.mjs?v=20261211-preparation-items"></script>
+  <script type="module" src="./app.mjs?v=20261213-resource-selection"></script>
 </head>
 <body>
   <header class="app-header">
@@ -248,7 +248,13 @@
     <form id="registry-form" class="suggestions-form">
       <header class="suggestions-header"><h2 id="registry-title"></h2></header>
       <div id="registry-followup"></div>
-      <div class="suggestions-content"><p id="registry-session-context" class="scope-note" hidden></p>
+      <div class="suggestions-content">
+        <div class="registry-context">
+          <p id="registry-session-context" class="scope-note" tabindex="-1" hidden></p>
+          <label class="registry-preparation-choice" id="registry-mark-prepared-label" hidden>
+            <input id="registry-mark-prepared" type="checkbox"><span>Preparada</span>
+          </label>
+        </div>
         <div id="registry-resources" class="registry-resources" role="group" aria-label="Recursos de la actividad" hidden></div>
         <p id="registry-help" class="field-help">Las notas pendientes de Unidad se conservan.</p>
         <div id="registry-preparation-fields" hidden>
@@ -256,12 +262,13 @@
             <label>Tipo<select id="preparation-new-type"></select></label>
             <label>Título<input id="preparation-new-title" type="text" autocomplete="off"></label>
           </div>
+          <p id="registry-preparation-type-help" class="field-help" hidden>Al cambiar de tipo, revisa los recursos asociados y la sesión prevista. La clasificación de la parte del examen se retirará al convertirlo en tarea.</p>
           <div id="registry-preparation-activity">
             <label>Código oficial<input id="preparation-new-code" type="text" autocomplete="off"></label>
             <p id="registry-preparation-recovery-tip" class="field-help" hidden>Para una recuperación, escribe los números de las UT seguidos de R y su número. <strong>02R2</strong> es la segunda recuperación de UT02. <strong>010203R1</strong> es la primera de UT01, UT02 y UT03.</p>
             <label id="registry-preparation-session">Sesión prevista (opcional)<select id="preparation-new-session"></select></label>
-            <label class="registry-preparation-choice"><input id="preparation-new-ready" type="checkbox"><span id="preparation-new-ready-label">Preparada</span></label>
           </div>
+          <label class="registry-preparation-choice"><input id="preparation-new-ready" type="checkbox"><span id="preparation-new-ready-label">Preparada</span></label>
           <label id="registry-preparation-exam-part" hidden>Parte del examen<select id="preparation-new-exam-part"></select></label>
           <div id="registry-preparation-material" hidden>
             <label>Destino<select id="preparation-new-location-kind"><option value="https">Enlace web</option><option value="github">Ficha privada en GitHub</option><option value="workspace">Archivo local</option></select></label>
@@ -277,11 +284,9 @@
               <label>Uso o descripción<textarea id="preparation-new-description" rows="3"></textarea></label>
             </details>
           </div>
-          <fieldset id="registry-preparation-links" hidden></fieldset>
-          <fieldset id="registry-preparation-owners" hidden></fieldset>
-          <p id="registry-preparation-error" class="message error" role="status" hidden></p>
         </div>
         <label id="registry-postponement-field" hidden>Nueva sesión<select id="registry-postponement" required></select></label>
+        <h3 id="registry-tracking-title" hidden>Seguimiento</h3>
         <div id="registry-dates" class="task-date-inputs"><label><span id="registry-presented-date-label">Presentada</span><input id="registry-presentedOn" type="date"></label><label>Entrega<input id="registry-dueOn" type="date"></label><label>Corregir<input id="registry-correctBy" type="date"></label></div>
         <div id="registry-checks" class="task-editor-checks"><label><input id="registry-presented" type="checkbox"><span id="registry-presented-label">Presentada</span></label><label><input id="registry-corrected" type="checkbox"><span id="registry-corrected-label">Corregida</span></label></div>
         <div id="registry-links" hidden>
@@ -290,10 +295,16 @@
           <label for="registry-link-moodle">Enlace de Aula Virtual</label>
           <input id="registry-link-moodle" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
         </div>
+        <div id="registry-preparation-associations" hidden>
+          <fieldset id="registry-preparation-links" hidden></fieldset>
+          <fieldset id="registry-preparation-owners" hidden></fieldset>
+        </div>
+        <p id="registry-preparation-error" class="message error" role="status" hidden></p>
         <p id="registry-message" class="message" role="status" hidden></p><div id="registry-recovery-actions" class="suggestions-recovery"><button id="registry-reload" type="button" class="button">Revisar GitHub</button><button id="registry-download" type="button" class="button">Descargar borrador</button></div>
       </div>
       <footer class="suggestions-footer">
         <button id="registry-preparation-delete" type="button" class="button" hidden>Eliminar</button>
+        <button id="registry-sheet-download" type="button" class="button" hidden>Descargar borrador</button>
         <button id="registry-postpone" type="button" class="button" hidden>Aplazar</button>
         <button id="registry-return-presentation" type="button" class="button" hidden>Volver a las fechas</button>
         <button id="registry-close" type="button" class="button">Cerrar</button>

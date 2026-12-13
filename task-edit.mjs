@@ -2,6 +2,8 @@ import { taskDetails, taskTarget } from './module-views.mjs?v=20261208-mo-progre
 import { UnknownSaveError, isValidDate } from './core.mjs?v=20261208-mo-progress';
 import { taskLinkResource, taskLinkTypes, validateTaskLinkUrl } from './task-links.mjs?v=20261128-rf44';
 import { examSchedulingChoices, taskPresentationChoices, taskPostponementSessions } from './task-plan.mjs?v=20261208-rf42';
+import { excludedSession } from './replanning.mjs?v=20261109-common-preparation';
+import { preparationTaskIdentity, taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
 
 /** A task transaction owns its source/version; it never saves the Unit draft. */
 export class TaskEditError extends Error {
@@ -46,6 +48,59 @@ function patchDetails(target, patch) {
       if (!Object.keys(target.task).length) delete target.task;
     }
   }
+}
+
+export function updateTaskIdentity(document, target, type, code, title) {
+  const historical = !document.unit;
+  const format = historical ? { schemaVersion: document.schemaVersion === 2 ? 3 : 1, tasks: [target] } : document;
+  const identity = preparationTaskIdentity(format, { type, code, title }, target.id);
+  if (document.tasks.some(task => task.id !== target.id && task.unitCode === target.unitCode
+    && task.code === identity.code && (!historical && document.schemaVersion !== 3 || taskType(task) === type))) {
+    fail('TASK_IDENTITY', 'Ya existe un elemento con ese código en la unidad.');
+  }
+  return identity;
+}
+
+export function taskTypeChangeIssue(target, type) {
+  if (type === taskType(target)) return '';
+  if (target.announcement) return 'Este examen tiene un aviso registrado. Revísalo antes de cambiar su tipo.';
+  if (target.taskPresented || target.task?.presentedSessionId || target.task?.corrected || target.presentationHistory?.length) {
+    return 'Esta actividad ya tiene presentación, corrección o aplazamientos registrados. Revisa su historial antes de cambiar el tipo.';
+  }
+  return '';
+}
+
+export function updateTaskFollowup(target, values) {
+  const before = taskDetails(target);
+  const patch = Object.fromEntries(Object.keys(before).filter(field => Object.hasOwn(values, field) && values[field] !== before[field]).map(field => [field, values[field]]));
+  const dates = ['presentedOn', 'dueOn', 'correctBy'];
+  if (dates.some(field => patch[field] && !isValidDate(patch[field]))) fail('TASK_SESSION_DATES', 'Indica fechas válidas para el seguimiento.');
+  if (patch.presented === true && !dates.every(field => isValidDate(values[field]))) fail('TASK_SESSION_DATES', 'Confirma las fechas de presentación, entrega y corrección.');
+  patchDetails(target, patch);
+}
+
+export function mergeTaskFollowup(before, after, local) {
+  const patch = {};
+  const prior = taskDetails(before), next = taskDetails(after), existing = taskDetails(local);
+  for (const field of Object.keys(prior)) {
+    if (prior[field] === next[field]) continue;
+    if (existing[field] !== prior[field] && existing[field] !== next[field]) fail('TASK_LOCAL_CONFLICT', 'Hay dos cambios distintos en el seguimiento de esta tarea. Revisa ambos borradores.');
+    patch[field] = next[field];
+  }
+  if (patch.presented === false && local.task?.presentedSessionId !== before.task?.presentedSessionId
+    && local.task?.presentedSessionId !== undefined) fail('TASK_LOCAL_CONFLICT', 'La sesión real ha cambiado en el borrador de Unidad. Revisa ambos borradores.');
+  patchDetails(local, patch);
+}
+
+export function updatePlannedTaskSession(document, task, sessionId) {
+  if (sessionId === (task.presentation?.sessionId ?? '')) return;
+  if (task.taskPresented || task.task?.corrected || task.task?.presentedSessionId) fail('TASK_SESSION_STALE', 'Revisa el seguimiento registrado antes de cambiar la sesión prevista.');
+  if (sessionId) {
+    const session = document.sessions.find(item => item.id === sessionId);
+    if (!session || excludedSession(session) || session.state === 'Impartida') fail('TASK_SESSION_STALE', 'Selecciona una sesión vigente por impartir.');
+    const { activityId, ...metadata } = task.presentation ?? {};
+    task.presentation = { ...metadata, sessionId };
+  } else delete task.presentation;
 }
 
 function patchSessionPresentation(document, target, row, values) {
@@ -127,7 +182,7 @@ function addLinkResource(document, target, resource, previousId, next) {
   updateTaskReference(target, previousId, resource.id);
 }
 
-function patchLinks(document, target, values, unitDraft, local) {
+export function patchTaskLinks(document, target, values, unitDraft, local, linkIds = {}) {
   if (!values) return;
   for (const type of taskLinkTypes) {
     if (!Object.hasOwn(values, type)) continue;
@@ -163,7 +218,7 @@ function patchLinks(document, target, values, unitDraft, local) {
       && (!local || equal(unitDraft.resources?.find(item => item.id === resource.id), resource)));
     const resource = reusable || {
       ...previous,
-      id: id && !shared ? id : crypto.randomUUID(),
+      id: id && !shared ? id : linkIds[type] ?? crypto.randomUUID(),
       title: previous?.title ?? (type === 'assignment' ? 'Enunciado' : 'Aula Virtual'),
       type, audience,
       location: { ...previous?.location, kind: 'https', url: next }
@@ -183,7 +238,7 @@ export function taskEditSnapshot(loaded, row, values, { unitDraft, local } = {})
   const changedTarget = taskEditTarget(document, row);
   patchSessionPresentation(document, changedTarget, row, values);
   patchDetails(changedTarget, patch);
-  if (!planningOnly) patchLinks(document, changedTarget, values.links, unitDraft, local);
+  if (!planningOnly) patchTaskLinks(document, changedTarget, values.links, unitDraft, local);
   return { document, patch, before };
 }
 
@@ -193,23 +248,14 @@ export function prepareTaskSave(loaded, row, values, active) {
   const unitDraft = active?.path === row.entry.path ? structuredClone(active.draft) : null;
   const local = unitDraft ? taskEditTarget(unitDraft, row) : null;
   if (unitDraft && !local) fail('TASK_LOCAL_CONFLICT', 'El borrador de Unidad ha cambiado esta tarea. Revisa allí sus cambios antes de guardar desde Tareas. Ambos borradores se conservan.');
-  const { document, patch, before } = taskEditSnapshot(loaded, row, values, { unitDraft, local });
+  const { document } = taskEditSnapshot(loaded, row, values, { unitDraft, local });
   if (local) {
-    const localDetails = taskDetails(local);
     const original = taskEditTarget(loaded.document, row);
-    if (patch.presented === false && local.task?.presentedSessionId !== original.task?.presentedSessionId
-      && local.task?.presentedSessionId !== undefined) {
-      fail('TASK_LOCAL_CONFLICT', 'La sesión real ha cambiado en el borrador de Unidad. Revisa ambos borradores antes de rectificar.');
-    }
-    for (const [field, value] of Object.entries(patch)) {
-      if (localDetails[field] !== before[field] && localDetails[field] !== value) {
-        fail('TASK_LOCAL_CONFLICT', 'Hay dos cambios distintos en el mismo campo de esta tarea: uno en Unidad y otro en Tareas. No se ha enviado ninguno. Conserva o revisa ambos borradores antes de continuar.');
-      }
-    }
+    const changed = taskEditTarget(document, row);
     if (values.sessionPresentation) {
       patchSessionPresentation(unitDraft, local, row, values);
     }
-    patchDetails(local, patch);
+    mergeTaskFollowup(original, changed, local);
   }
   return { document, unitDraft };
 }

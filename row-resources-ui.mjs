@@ -17,7 +17,7 @@ const node = (tag,css='',text) => { const el=document.createElement(tag);el.clas
 
 export function resourceGroup(resource) {
   if(resource.type==='example'&&resource.exampleKind==='guided')return 'guided-example';
-  if(['assignment','presentation','tool','guide'].includes(resource.type))return resource.type;
+  if(['assignment','presentation','tool','guide','moodle'].includes(resource.type))return resource.type;
   if(resource.type==='web') {
     try { if(new URL(resource.location?.url).hostname.toLowerCase()==='miguitel.github.io')return 'notes'; } catch {}
     return 'web';

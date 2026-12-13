@@ -1,6 +1,6 @@
 // A read-only weekly projection of the common timetable and current unit JSONs.
-import { sessionPreparation } from './session-preparation.mjs?v=20261109-common-preparation';
-import { preparationSummary } from './preparation.mjs?v=20261109-common-preparation';
+import { sessionPreparation } from './session-preparation.mjs?v=20261213-unified-sheet';
+import { preparationSummary } from './preparation.mjs?v=20261213-unified-sheet';
 import { excludedSession } from './replanning.mjs?v=20261109-common-preparation';
 import { evaluationsFor } from './common-course.mjs?v=20261109-common-preparation';
 import { visiblePlanTasks } from './task-plan.mjs?v=20261109-common-preparation';

@@ -1,5 +1,5 @@
 import { createReplanningUI } from './replanning-ui.mjs?v=20261109-common-preparation';
-import { createWeeklyScheduleUI } from './weekly-schedule-ui.mjs?v=20261202-rf36';
+import { createWeeklyScheduleUI } from './weekly-schedule-ui.mjs?v=20261213-unified-sheet';
 import { sessionDisplayLabel, chronologicalSessionRows, excludedSession } from './replanning.mjs?v=20261109-common-preparation';
 import { createContextMemory, catalogEntries, chooseStartup, resolveRemembered, unitContext, meetingContext, meetingsForDay, madridClock } from './startup-context.mjs?v=20261109-common-preparation';
 import { elapsedTiming, timingDescription } from './row-time.mjs?v=20261109-common-preparation';
@@ -8,14 +8,14 @@ import { createMeetingWorkspace } from './meeting-workspace-ui.mjs?v=20261208-mo
 import { createMeetingWorkUI } from './meeting-work-ui.mjs?v=20261208-mo-progress';
 import { createMeetingTaskListUI } from './meeting-task-list-ui.mjs?v=20261109-common-preparation';
 import { createResourcesUI } from './resources-ui.mjs?v=20261211-preparation-items';
-import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261208-mo-progress';
+import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261213-unified-sheet';
 import { renderTaskBand } from './task-band-ui.mjs?v=20261211-activity-sheet';
 import { validateCatalog, validateDocument, summarize, isValidDate, GithubStore, saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { createSuggestionsUI } from './suggestions-ui.mjs?v=20261109-common-preparation';
 import { createGeneralNotesUI } from './general-notes-ui.mjs?v=20261208-mo-progress';
 import { orderedUnits, unitLabel, madridToday, presentationPeriods, compactSessionHeaders, globalSessionExpansion, calendarCurrentUnits } from './unit-tools.mjs?v=20261208-mo-progress';
 import { sessionRowResources } from './session-resource-defaults.mjs?v=20261109-common-preparation';
-import { createResourceIcon, createRowResourcesUI } from './row-resources-ui.mjs?v=20261211-preparation-items';
+import { createResourceIcon, createRowResourcesUI } from './row-resources-ui.mjs?v=20261213-unified-sheet';
 import { eventTypes, setSessionEventType, activityEventType, activityEventTypes, taskProgress, sessionTaskTargets, moduleTimeline, unitExamReminders, setExamAnnouncement } from './teaching.mjs?v=20261208-rf42';
 import { libraryIntegrity } from './model-v3.mjs?v=20261109-common-preparation';
 import { taskDateFields, taskTarget, taskDetails, applyTaskDetails, moduleTasks } from './module-views.mjs?v=20261208-mo-progress';
@@ -23,15 +23,15 @@ import { createModuleViews } from './module-views-ui.mjs?v=20261208-mo-progress'
 import { presentationTargets, presentationDefaults, applyPresentation } from './task-cycle.mjs?v=20261208-mo-progress';
 import { canScheduleExam, examSchedulingChoices, hasTaskPlan, visibleSessionTasks, taskHeading, sessionTaskItems, taskPresentationChoices } from './task-plan.mjs?v=20261208-rf42-ficha';
 import { createTaskPresentationUI, chooseSessionItem } from './task-presentation-ui.mjs?v=20261208-mo-progress';
-import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261211-preparation-items';
+import { createTaskRegistryUI } from './task-registry-ui.mjs?v=20261213-resource-selection';
 import { createTaskNotesUI } from './task-notes-ui.mjs?v=20261208-mo-progress';
 import { createModuleProfileUI } from './module-profile-ui.mjs?v=20261111-followup';
 import { renderUnitInformation, sessionInformationLines } from './unit-information.mjs?v=20261109-common-preparation';
 import { createUnitCurriculumUI } from './unit-curriculum-ui.mjs?v=20261111-followup';
 import { followupCurriculum, unitFollowupAlerts } from './student-followup.mjs?v=20261113-followup';
 import { createStudentFollowupUI } from './student-followup-ui.mjs?v=20261113-ra-overview';
-import { createPreparationUI } from './preparation-ui.mjs?v=20261211-preparation-items';
-import { createPreparationItemUI } from './preparation-item-ui.mjs?v=20261211-preparation-items';
+import { createPreparationUI } from './preparation-ui.mjs?v=20261213-resource-selection';
+import { createPreparationItemUI } from './preparation-item-ui.mjs?v=20261213-resource-selection';
 import { createSessionEditorUI, bindSessionEditRow } from './session-editor-ui.mjs?v=20261208-mo-progress';
 
 const $ = (id) => document.getElementById(id);
@@ -75,6 +75,9 @@ const navigationWarnings = new Set();
 
 // Unit draft and independent task transactions share confirmed source snapshots.
 function libraryRecords() { return draft ? [...moduleDocuments.values(), { entry: activeEntry, document: draft }] : []; }
+function confirmedRecords() {
+  return savedDocument ? [...moduleDocuments.values(), { entry: activeEntry, document: savedDocument }] : [];
+}
 function moduleRecords() { return libraryRecords().filter(record => record.entry.moduleCode === activeEntry?.moduleCode); }
 function moduleFailures() { return moduleLoadFailures.filter(entry => entry.moduleCode === activeEntry?.moduleCode).map(entry => entry.unitCode); }
 const sessionIsVisible = session => showSessionHistory || !excludedSession(session);
@@ -1781,8 +1784,10 @@ const preparationItemUI = createPreparationItemUI({
   makeResourceLink: (resource, code, label) => rowResourcesUI.link(resource, code, label, null, { ownDestination: true }),
 });
 const registryUI = createTaskRegistryUI({ isBusy: () => busy, setBusy, onStateChange: updateSaveState,
-  isPreparationItemOpen: preparationItemUI.isOpen,
+  isPreparationItemOpen: preparationItemUI.isOpen, itemEditor: preparationItemUI,
+  beginRemoval: task => preparationUI.open(task.entry, { removeTaskId: task.officialTaskId }),
   makeResourceLink: (resource, code, label) => rowResourcesUI.link(resource, code, label),
+  getPreparationRecords: confirmedRecords,
   canOpen(task) {
     if (libraryIntegrity([...libraryRecords(), ...registryUI.records()]).some(issue => issue.code === 'DUPLICATE_TASK' && issue.moduleCode === task.entry.moduleCode && issue.taskId === (task.officialTaskId || task.registryTaskId))) {
       message('workspace-message', 'Esta tarea aparece en más de un documento. Revisa su conciliación antes de editarla.', 'warning'); return false;
@@ -1913,7 +1918,7 @@ const unitCurriculumUI = createUnitCurriculumUI({
   onStateChange: updateSaveState,
 });
 const preparationUI = createPreparationUI({
-  makeTaskNotesActions, itemEditor: preparationItemUI,
+  makeTaskNotesActions, itemEditor: preparationItemUI, getPreparationRecords: confirmedRecords,
   getState: () => ({ catalog, records: libraryRecords(), activeEntry, draft, ready: moduleContextReady }),
   getActive: () => activeEntry && ({ path: activeEntry.path, sha: originalSha, savedDocument, draft, blocked: blockedSave }),
   unitStore(entry) { const candidate = documentStores.get(entry.path) ?? connection.forDocument(entry); documentStores.set(entry.path, candidate); return candidate; },
@@ -2028,7 +2033,7 @@ const moduleViews = createModuleViews({
   planStatus: doc => replanningUI.statusNodes(doc),
   getState: () => ({ module: catalog?.modules.find(item => item.code === activeEntry?.moduleCode), records: moduleRecords(), savedDocument, allRecords: libraryRecords(), taskRecords: [...libraryRecords(), ...registryUI.records()], integrityIssues: libraryIntegrity([...libraryRecords(), ...registryUI.records()]), registryFailures: registryUI.failures(), catalog, failures: moduleFailures(), allFailures: moduleLoadFailures, errors: teachingTimeline.errors, ready: moduleContextReady, today: madridToday(), activePath: activeEntry?.path, busy, connection, view: currentView }),
   onOpen: (path, sessionId) => openModuleSource(path, sessionId),
-  onEdit: task => registryUI.open(task),
+  onEdit: task => registryUI.edit(task),
   onCorrected: correctTask, onPresented: presentTask, onRetry: retryExamContext,
   onPreparation: entry => preparationUI.open(entry),
 });

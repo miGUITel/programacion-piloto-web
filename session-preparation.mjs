@@ -1,6 +1,6 @@
 // Read-only dependencies. Stored session.preparation is retained as historical data.
 import { excludedSession } from './replanning.mjs?v=20261109-common-preparation';
-import { commonSessionResourceRefs } from './resources.mjs?v=20261109-common-preparation';
+import { commonSessionResourceRefs, resourcePreparationGroup, resourceIsPrepared } from './resources.mjs?v=20261213-unified-sheet';
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const keyOf = document => document.unit?.id ?? document.module?.code ?? '';
 
@@ -16,15 +16,17 @@ export function sessionPreparation(document, session, records = []) {
     dependencies.set(taskKey(owner, task), { key:taskKey(owner, task), kind, ready:task.preparation === 'ready',
       label:`${kind === 'exam' ? 'Examen' : 'Tarea'} ${task.code} · ${task.title}`, id:task.id });
   }
-  function addMaterial(owner, kind) {
-    const key = `${keyOf(owner)}:${kind}`;
-    dependencies.set(key, { key, kind, ready:owner.unit.resourcePreparation?.[kind] === 'Listo', label:kind === 'ppt' ? 'PPT' : 'Web / apuntes' });
+  function addMaterial(owner, resource, kind) {
+    const individual = resource.preparation !== undefined;
+    const key = `${keyOf(owner)}:${kind}${individual ? ':' + resource.id : ''}`;
+    dependencies.set(key, { key, kind, ready: resourceIsPrepared(owner, resource),
+      label: individual ? resource.title : kind === 'ppt' ? 'PPT' : 'Web / apuntes' });
   }
   function addResource(owner, id) {
     const resource = (owner.resources ?? []).find(item => item.id === id);
     if (!resource) { issues.add(`Referencia de recurso sin resolver: ${id}`); return; }
-    if (resource.type === 'presentation') { addMaterial(owner, 'ppt'); return; }
-    if (['web','notes'].includes(resource.type)) { addMaterial(owner, 'web'); return; }
+    const group = resourcePreparationGroup(resource);
+    if (group) { addMaterial(owner, resource, group); return; }
     const tasks = (owner.tasks ?? []).filter(task => task.resourceRefs?.includes(id));
     if (tasks.length) { tasks.forEach(task => addTask(owner, task)); return; }
     if (['assignment','guide','exam'].includes(resource.type)) {
@@ -35,7 +37,7 @@ export function sessionPreparation(document, session, records = []) {
         if(resource.type!=='assignment')inactiveTypes.add('exam');
       } else issues.add(`Preparación sin vincular: ${resource.title}`);
     }
-    // Tools and auxiliary links have no preparation checkbox and do not add one.
+    // Auxiliary resources can be marked individually without imposing a new session requirement.
   }
   const activities = session.activities ?? [];
   for (const id of commonSessionResourceRefs(document, session)) addResource(document, id);

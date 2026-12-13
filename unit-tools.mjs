@@ -1,5 +1,5 @@
 import { eventTypes } from './teaching.mjs?v=20261109-common-preparation';
-import { sessionPreparation } from './session-preparation.mjs?v=20261109-common-preparation';
+import { sessionPreparation } from './session-preparation.mjs?v=20261213-unified-sheet';
 import { timeToMinutes } from './core.mjs?v=20261208-mo-progress';
 
 /** Presentation helpers. Codes, titles, dates and academic states remain unchanged. */

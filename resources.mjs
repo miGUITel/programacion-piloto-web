@@ -1,11 +1,28 @@
-// Resource references share the unit JSON. They never imply preparation or delivery.
+// Resource references and explicit preparation share the unit JSON.
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const own = (value, key) => Object.hasOwn(value, key);
 export const resourceTypes = Object.freeze({ assignment: 'Enunciado', guide: 'Ficha docente', presentation: 'PPT', web: 'Web', tool: 'Herramienta o entorno', notes: 'Apuntes', example: 'Ejemplo', exam: 'Examen', solution: 'Solución', moodle: 'Aula Virtual', other: 'Otro recurso' });
-export const isCommonTeachingResource = resource => ['presentation', 'web', 'notes'].includes(resource?.type);
+export const resourcePreparationGroup = resource => resource?.type === 'presentation' ? 'ppt'
+  : ['web', 'notes'].includes(resource?.type) ? 'web' : null;
+export const isCommonTeachingResource = resource => Boolean(resourcePreparationGroup(resource));
 export const commonSessionResourceRefs = (document, session) => session.useCommonResources === false ? [] : (document.unit?.commonResourceRefs ?? []);
+
+export function resourceIsPrepared(document, resource) {
+  const group = resourcePreparationGroup(resource);
+  return resource.preparation === undefined
+    ? Boolean(group && document.unit.resourcePreparation?.[group] === 'Listo')
+    : resource.preparation === 'ready';
+}
+
+export function materialPreparationState(document, group) {
+  const stored = document.unit.resourcePreparation?.[group] ?? '';
+  const resources = (document.resources ?? []).filter(resource => resourcePreparationGroup(resource) === group);
+  if (!resources.some(resource => resource.preparation !== undefined)) return stored;
+  const count = resources.filter(resource => resourceIsPrepared(document, resource)).length;
+  return count === resources.length ? 'Listo' : count || stored === 'En proceso' ? 'En proceso' : 'Sin mirar';
+}
 
 export function validateCommonPreparationResources(document, errors) {
   if (object(document.unit) && own(document.unit, 'commonResourceRefs')) {
@@ -91,6 +108,7 @@ export function validateResources(resources, errors = [], prefix = 'resources') 
     if (!object(resource)) { errors.push(`${path}: recurso no válido.`); return; }
     if (!text(resource.id) || ids.has(resource.id)) errors.push(`${path}.id: identificador no válido o duplicado.`); ids.add(resource.id);
     if (!text(resource.title) || !own(resourceTypes, resource.type)) errors.push(`${path}: título y tipo requeridos.`);
+    if (own(resource, 'preparation') && !['draft', 'ready'].includes(resource.preparation)) errors.push(`${path}.preparation: debe ser draft o ready.`);
     if (own(resource, 'exampleKind') && (resource.type !== 'example' || !['guided','original'].includes(resource.exampleKind))) errors.push(`${path}.exampleKind: guided u original solo corresponde a un ejemplo.`);
     if (own(resource, 'role') && (!['presentation-folder','published-web-root'].includes(resource.role)
       || resource.role === 'presentation-folder' && resource.type !== 'presentation'
@@ -113,6 +131,8 @@ export function resourceFromInput(input, id, previous, { allowMissingDestination
   const title = input.title === previous?.title ? input.title : input.title.trim();
   if (!title) throw new Error('Escribe un título para el recurso.');
   const resource = { ...previous, id, title, type: input.type };
+  if (input.preparation) resource.preparation = input.preparation;
+  if (resource.type !== previous?.type && resource.type !== 'example') delete resource.exampleKind;
   if (input.type === 'exam' && input.examPart) resource.examPart = input.examPart;
   else delete resource.examPart;
   if (input.locationKind === 'github') resource.audience = 'teacher';

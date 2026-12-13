@@ -1,11 +1,14 @@
-import { preparationMaterials, materialLabels, preparationValues, preparationSummary, preparationSnapshot, assertPreparationRead, PreparationError } from './preparation.mjs?v=20261211-preparation-items';
+import { preparationMaterials, materialLabels, preparationValues, preparationSummary, preparationSnapshot, assertPreparationRead, PreparationError } from './preparation.mjs?v=20261213-unified-sheet';
 import { renderSessionResourceBand } from './session-band-ui.mjs?v=20261208-mo-progress';
-import { taskPreparationGroups, taskAdditionIssue, createPreparationTask, preparationTaskIdentity, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
+import { taskPreparationGroups, taskAdditionIssue, createPreparationTask, taskRemovalIssue, taskType } from './preparation-tasks.mjs?v=20261211-preparation-items';
 import { saveErrorFeedback } from './core.mjs?v=20261208-mo-progress';
 import { removalImpact, removalWarning, taskLinks } from './preparation-links.mjs?v=20261109-common-preparation';
-import { savePreparationWithLinks } from './preparation-save.mjs?v=20261211-preparation-items';
-import { isCommonTeachingResource, resourceFromInput, resourceTypes } from './resources.mjs?v=20261211-preparation-items';
-import { resourcePreparationImpact } from './preparation-resources.mjs?v=20261211-preparation-items';
+import { savePreparationWithLinks } from './preparation-save.mjs?v=20261213-unified-sheet';
+import { isCommonTeachingResource, materialPreparationState, resourceIsPrepared, resourcePreparationGroup, resourceTypes } from './resources.mjs?v=20261213-unified-sheet';
+import { editedTaskLinks, prepareActivitySheetSave, prepareMaterialSheetSave, updateSheetResource, updateSheetTask } from './activity-sheet-edit.mjs?v=20261213-resource-selection';
+import { saveTaskDocument, TaskEditError } from './task-edit.mjs?v=20261213-unified-sheet';
+import { taskLinkResource, taskLinkTypes } from './task-links.mjs?v=20261128-rf44';
+import { resourcePreparationImpact } from './preparation-resources.mjs?v=20261213-unified-sheet';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
 import { canScheduleExam } from './task-plan.mjs?v=20261208-rf42';
 const $ = id => document.getElementById(id);
@@ -31,10 +34,12 @@ export function preparationBadge(document, onClick, records = []) {
   badge.addEventListener('click', onClick); return badge;
 }
 
-export function createPreparationUI({ getState, getActive, unitStore, isBusy, setBusy, canOpen, onSaved, onBlocked, onStateChange, onMessage, onRetry, onOpenUnit, itemEditor, additionIssue = () => '', removalIssue = () => '', makeTaskNotesActions = () => null }) {
+export function createPreparationUI({ getState, getActive, unitStore, isBusy, setBusy, canOpen, onSaved, onBlocked, onStateChange, onMessage, onRetry, onOpenUnit, itemEditor,
+  getPreparationRecords, additionIssue = () => '', removalIssue = () => '', makeTaskNotesActions = () => null }) {
   let loaded = null, entry = null, sourceStore = null, blocked = false, values = null, position = null;
   const confirmations = new Map();
   const records = () => getState().records ?? [];
+  const savedRecords = getPreparationRecords ?? records;
   function blockRemovalTargets() {
     const targets = [entry,...records().filter(record => record.entry.path !== entry.path && record.document.module.code === entry.moduleCode
       && (values.removals ?? []).some(id=>taskLinks(record.document,id).length)).map(record=>record.entry)];
@@ -66,6 +71,10 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     const exceptions = $('preparation-common-exceptions');
     if (exceptions) exceptions.hidden = !snapshot.unit.commonResourceRefs?.length;
     renderSessionResourceBand($('preparation-session-band'), snapshot, { records });
+    for (const key of ['ppt', 'web']) {
+      const input = $('preparation-material-state-' + key);
+      if (input) input.value = materialPreparationState(snapshot, key);
+    }
     for (const key of ['tasks', 'exam']) {
       const group = summary.groups[key];
       const text = group.state === 'No aplica' ? group.state : `${group.ready}/${group.total} ${key === 'tasks' ? 'preparadas' : 'preparados'} · ${group.state === 'Sin mirar' ? 'Pendiente' : group.state}`;
@@ -181,7 +190,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       edit.id = 'preparation-edit-resource-' + resource.id;
       edit.setAttribute('aria-label', `Editar recurso ${resource.title}`);
       const label = el('span', '', resource.title);
-      label.append(el('span', 'scope-note', resourceTypes[resource.type]));
+      label.append(el('span', 'scope-note', `${resourceTypes[resource.type]}${resourceIsPrepared(snapshot, resource) ? ' · Preparado' : ''}`));
       row.append(label, edit); root.append(row);
     }
     for (const resource of (loaded.document.resources ?? []).filter(item => values.resourceRemovals.includes(item.id))) {
@@ -221,10 +230,18 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       next.taskEdits = next.taskEdits.filter(item => item.id !== task.id);
     } else upsert(next.taskEdits, edit);
   }
-  function stageResourceRefs(next, task, refs) {
+  function stageResourceRefs(next, snapshot, task, refs) {
     if (equal(task.resourceRefs ?? [], refs)) return;
-    const previous = next.additions.find(item => item.id === task.id)?.resourceRefs
-      ?? next.taskEdits.find(item => item.id === task.id)?.resourceRefs
+    const addition = next.additions.find(item => item.id === task.id);
+    const edit = next.taskEdits.find(item => item.id === task.id);
+    const pendingLinks = addition?.linkIds ?? {};
+    for (const type of taskLinkTypes) {
+      if (!Object.hasOwn(addition?.links ?? {}, type)) continue;
+      const link = taskLinkResource(snapshot, task, type);
+      if (link && !refs.includes(link.id)) delete addition.links[type];
+    }
+    refs = refs.filter(id => !Object.values(pendingLinks).includes(id));
+    const previous = addition?.resourceRefs ?? edit?.resourceRefs
       ?? loaded.document.tasks?.find(item => item.id === task.id)?.resourceRefs ?? [];
     const selected = new Set(refs);
     // Keep associations to resources whose removal can still be undone.
@@ -233,7 +250,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
   }
   function stageTask(next, snapshot, item, input) {
     const added = next.additions.find(task => task.id === item?.id);
-    if ((!item || added) && position?.examSessionId && input.type === 'exam' && input.sessionId
+    if (position?.examSessionId && input.type === 'exam' && input.sessionId
       && !canScheduleExam(snapshot.sessions.find(session => session.id === input.sessionId))) {
       throw new Error('Elige una sesión vigente por impartir para programar este examen.');
     }
@@ -243,23 +260,38 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       const task = createPreparationTask(snapshot, input, `${entry.unitId}-item-${crypto.randomUUID()}`);
       task.preparation = input.preparation;
       if (input.resourceIds.length) task.resourceRefs = input.resourceIds;
+      if (input.tracking) task.tracking = input.tracking;
+      const links = editedTaskLinks(snapshot, null, input.links);
+      if (Object.keys(links).length) {
+        task.links = links;
+        task.linkIds = Object.fromEntries(taskLinkTypes.map(type => [type, crypto.randomUUID()]));
+      }
       next.additions.push(task);
       return;
     }
-    const identity = preparationTaskIdentity(snapshot, input, item.id);
-    stageTaskEdit(next, item, identity);
-    stageResourceRefs(next, item, input.resourceIds);
-    if (added) {
-      added.preparation = input.preparation;
-      if (input.examPart) added.examPart = input.examPart; else delete added.examPart;
-      if (input.sessionId) added.presentation = { sessionId: input.sessionId }; else delete added.presentation;
-    } else {
-      if (item.preparation || input.preparation === 'ready') next.tasks[item.id] = input.preparation;
-      if (input.type === 'exam') next.examParts[item.id] = input.examPart;
+    const updated = structuredClone(item);
+    updateSheetTask(snapshot, updated, { ...input, prepared: input.prepared ?? input.preparation === 'ready' }, { isNew: true });
+    Object.assign(added, { code: updated.code, title: updated.title, type: input.type, preparation: input.preparation });
+    if (input.tracking) added.tracking = input.tracking;
+    stageResourceRefs(next, snapshot, item, input.resourceIds);
+    const links = editedTaskLinks(snapshot, item, input.links);
+    if (Object.keys(links).length) {
+      Object.assign(added.links ??= {}, links);
+      added.linkIds ??= Object.fromEntries(taskLinkTypes.map(type => [type, crypto.randomUUID()]));
     }
+    if (input.type !== 'task' || !Object.keys(added.links ?? {}).length) { delete added.links; delete added.linkIds; }
+    if (input.examPart) added.examPart = input.examPart; else delete added.examPart;
+    if (input.sessionId) added.presentation = { sessionId: input.sessionId }; else delete added.presentation;
   }
   function stageResource(next, snapshot, item, input) {
-    const resource = resourceFromInput(input, item?.id ?? `resource-${crypto.randomUUID()}`, item, { allowMissingDestination: true });
+    const resource = updateSheetResource(snapshot, item, input, item?.id ?? `resource-${crypto.randomUUID()}`);
+    const group = resourcePreparationGroup(resource);
+    if (next.resetMaterialGroups.includes(group)) {
+      for (const candidate of snapshot.resources ?? []) if (resourcePreparationGroup(candidate) === group) {
+        upsert(next.resourceChanges, candidate);
+      }
+      next.resetMaterialGroups = next.resetMaterialGroups.filter(key => key !== group);
+    }
     const original = loaded.document.resources?.find(resource => resource.id === item?.id);
     if (equal(resource, original)) next.resourceChanges = next.resourceChanges.filter(item => item.id !== resource.id);
     else upsert(next.resourceChanges, resource);
@@ -268,7 +300,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     }
     for (const task of snapshot.tasks ?? []) {
       const refs = task.resourceRefs ?? [], selected = input.taskIds.includes(task.id);
-      if (selected !== refs.includes(resource.id)) stageResourceRefs(next, task, selected ? [...refs, resource.id] : refs.filter(id => id !== resource.id));
+      if (selected !== refs.includes(resource.id)) stageResourceRefs(next, snapshot, task, selected ? [...refs, resource.id] : refs.filter(id => id !== resource.id));
     }
   }
   function removeTask(task) {
@@ -298,7 +330,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       next.resourceChanges = next.resourceChanges.filter(item => item.id !== resource.id);
       next.commonResourceRefs = next.commonResourceRefs.filter(id => id !== resource.id);
       for (const task of snapshot.tasks ?? []) if (task.resourceRefs?.includes(resource.id)) {
-        stageResourceRefs(next, task, task.resourceRefs.filter(id => id !== resource.id));
+        stageResourceRefs(next, snapshot, task, task.resourceRefs.filter(id => id !== resource.id));
       }
     }
     setValues(next, saved ? 'Eliminación pendiente. Puedes deshacerla o confirmarla con Guardar preparación.' : 'Recurso nuevo retirado del borrador.');
@@ -309,18 +341,85 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     const snapshot = preparationSnapshot(loaded.document, values, records());
     const item = (material ? snapshot.resources : snapshot.tasks)?.find(item => item.id === id);
     if (id && !item) return;
-    const session = !material && snapshot.sessions.find(session => session.id === item?.presentation?.sessionId);
+    const stored = (material ? loaded.document.resources : loaded.document.tasks)?.find(item => item.id === id);
+    const separateSave = Boolean(stored);
+    const sheetDocument = separateSave ? loaded.document : snapshot;
+    const sheetItem = stored ?? item;
     itemEditor.open({
-      entry, item, material, sessionId, origin, document: snapshot,
+      entry, item: sheetItem, material, sessionId, origin, document: sheetDocument,
       isNew: values.additions.some(task => task.id === id),
-      detail: session ? `Sesión prevista: ${sessionDisplayLabel(snapshot, session, records())} · ${session.date}` : '',
+      staged: !separateSave,
       apply(input, resource) {
+        if (separateSave) return saveItem(stored, material, input);
         const next = structuredClone(values);
         if (resource) stageResource(next, snapshot, item, input); else stageTask(next, snapshot, item, input);
         setValues(next, 'Cambios aplicados al borrador. Pulsa Guardar preparación para confirmarlos.');
       },
       remove: item ? () => material ? removeResource(snapshot, item) : removeTask(item) : null,
     });
+  }
+  async function saveItem(item, material, input) {
+    const before = loaded;
+    setBusy(true);
+    try {
+      const active = getActive();
+      const recordList = savedRecords();
+      const target = { entry, officialTaskId: item.id };
+      const prepared = material ? prepareMaterialSheetSave(before, entry, item.id, input, active, recordList)
+        : prepareActivitySheetSave(before, target, input, active, recordList);
+      const next = structuredClone(values);
+      const original = preparationValues(before.document);
+      const saved = preparationValues(prepared.document);
+      if (material) {
+        const resource = prepared.document.resources.find(resource => resource.id === item.id);
+        const pending = next.resourceChanges.find(candidate => candidate.id === item.id);
+        if (pending && !equal(resource, item) && !equal(resource, pending)) {
+          throw new PreparationError('PREPARATION_LOCAL_CONFLICT', 'Este recurso tiene cambios pendientes en Preparación. Guarda ese borrador antes de cambiarlo también en la ficha.');
+        }
+        if (next.resetMaterialGroups.includes(resourcePreparationGroup(resource)) && resource.preparation !== item.preparation) {
+          throw new PreparationError('PREPARATION_LOCAL_CONFLICT', 'El grupo de este recurso tiene una preparación pendiente de guardar. Confírmala antes de cambiar la marca individual.');
+        }
+        const selected = saved.commonResourceRefs.includes(item.id), wasCommon = original.commonResourceRefs.includes(item.id);
+        if (selected !== wasCommon && next.commonResourceRefs.includes(item.id) === wasCommon) {
+          next.commonResourceRefs = next.commonResourceRefs.filter(id => id !== item.id);
+          if (selected) next.commonResourceRefs.push(item.id);
+        }
+      } else {
+        for (const key of ['tasks', 'examParts']) {
+          const prior = original[key][item.id], local = next[key][item.id], updated = saved[key][item.id];
+          if (prior === updated) continue;
+          if (local !== prior && local !== updated) throw new PreparationError('PREPARATION_LOCAL_CONFLICT', 'Esta actividad tiene otro cambio pendiente en Preparación. Guarda o revisa ese borrador antes de guardar la ficha.');
+          if (Object.hasOwn(saved[key], item.id)) next[key][item.id] = updated; else delete next[key][item.id];
+        }
+        const task = prepared.document.tasks.find(task => task.id === item.id);
+        const edit = next.taskEdits.find(edit => edit.id === item.id);
+        if (edit) {
+          for (const field of ['code', 'title', 'resourceRefs']) {
+            if (!Object.hasOwn(edit, field)) continue;
+            if (equal(edit[field], item[field])) {
+              if (Object.hasOwn(task, field)) edit[field] = structuredClone(task[field]); else delete edit[field];
+            } else if (!equal(task[field], item[field]) && !equal(edit[field], task[field])) {
+              throw new PreparationError('PREPARATION_LOCAL_CONFLICT', 'Esta actividad tiene otros vínculos o datos pendientes en Preparación. Revisa ambos cambios antes de guardar.');
+            }
+          }
+        }
+      }
+      for (const key of preparationMaterials) if (next.materials[key] === original.materials[key]) next.materials[key] = saved.materials[key];
+      preparationSnapshot(prepared.document, next, records());
+      const result = await saveTaskDocument(sourceStore, prepared, target, before.sha);
+      onSaved(entry, result, prepared);
+      loaded = result;
+      values = next;
+      refreshLists();
+      message('Ficha guardada. Los demás cambios pendientes de Preparación conservan su propio guardado.');
+    } catch (error) {
+      const feedback = saveErrorFeedback(error);
+      if (feedback.requiresReload || ['PREPARATION_STALE', 'TASK_UNIT_STALE', 'HTTP_422'].includes(error.code)) {
+        blocked = true;
+        onBlocked(entry);
+      }
+      throw error;
+    } finally { setBusy(false); }
   }
   function fill() {
     confirmations.clear();
@@ -336,7 +435,15 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       for (const [value, title] of [['', 'Sin marcar'], ['Sin mirar', 'Sin mirar'], ['En proceso', 'En proceso'], ['Listo', 'Listo']]) {
         const option = el('option', '', title); option.value = value; select.append(option);
       }
-      select.value = values.materials[key]; select.addEventListener('change', () => { values.materials[key] = select.value; preview(); });
+      select.id = 'preparation-material-state-' + key;
+      select.value = values.materials[key]; select.addEventListener('change', () => {
+        values.materials[key] = select.value;
+        if ((loaded.document.resources ?? []).some(resource => resourcePreparationGroup(resource) === key && resource.preparation !== undefined)
+          || values.resourceChanges.some(resource => resourcePreparationGroup(resource) === key && resource.preparation !== undefined)) {
+          if (!values.resetMaterialGroups.includes(key)) values.resetMaterialGroups.push(key);
+        }
+        preview();
+      });
       label.append(select); materials.append(label);
     }
     const common = el('div'); common.id = 'preparation-common-materials';
@@ -351,7 +458,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
     fields.append(sessions, tasks, resources);
     refreshLists();
   }
-  async function open(target, { reloading = false, taskId, examSessionId, focusId } = {}) {
+  async function open(target, { reloading = false, taskId, examSessionId, focusId, removeTaskId } = {}) {
     if (isBusy() || (!reloading && ($('preparation-dialog').open || !canOpen()))) return;
     if (!reloading) position = { x: window.scrollX, y: window.scrollY, focus: document.activeElement, focusId, examSessionId };
     setBusy(true);
@@ -366,6 +473,13 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       const text = error instanceof PreparationError ? error.message : 'No se ha podido leer la preparación. Se conservan las notas y cualquier borrador anterior.';
       if (reloading) message(text, 'error'); else onMessage(text, 'error');
     } finally { setBusy(false); availability(); onStateChange(); }
+    if (removeTaskId && loaded && $('preparation-dialog').open && !blocked) {
+      const task = loaded.document.tasks?.find(task => task.id === removeTaskId);
+      if (task) {
+        try { if (!removeTask(task)) close(); }
+        catch (error) { message(error.message, 'warning'); }
+      }
+    }
     if (taskId && $('preparation-dialog').open) {
       [...$('preparation-task-lists').querySelectorAll('[data-preparation-task-id]')]
         .find(input => input.dataset.preparationTaskId === taskId)?.focus();
@@ -410,7 +524,7 @@ export function createPreparationUI({ getState, getActive, unitStore, isBusy, se
       onSaved(entry, result, prepared); loaded = result; blocked = false; fill();
       render(); onMessage('Preparación guardada y confirmada en GitHub.'); confirmed = true;
     } catch (error) {
-      if (error instanceof PreparationError) { message(error.message, 'warning'); if (error.code === 'PREPARATION_STALE') { blocked = true; blockRemovalTargets(); } }
+      if (error instanceof PreparationError || error instanceof TaskEditError) { message(error.message, 'warning'); if (error.code === 'PREPARATION_STALE') { blocked = true; blockRemovalTargets(); } }
       else { const feedback = saveErrorFeedback(error); blocked = feedback.requiresReload || error.code === 'HTTP_422'; if (blocked) blockRemovalTargets(); message(feedback.message + ' [' + feedback.code + ']', feedback.kind); }
     } finally { setBusy(false); availability(); onStateChange(); if (confirmed) close(); }
   });

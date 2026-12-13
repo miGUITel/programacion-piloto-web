@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { preparationSummary, preparationValues, preparationSnapshot, preparePreparationSave } from './preparation.mjs?v=20261211-preparation-items';
+import { preparationSummary, preparationValues, preparationSnapshot, preparePreparationSave, prepareTaskReadinessSave } from './preparation.mjs?v=20261213-unified-sheet';
 import { resourcePreparationImpact } from './preparation-resources.mjs?v=20261211-preparation-items';
 import { sessionPreparation } from './session-preparation.mjs?v=20261102-ppt-guided-icons';
 import { detachTaskLinks, taskLinks, removalImpact, removalWarning } from './preparation-links.mjs?v=20261102-ppt-guided-icons';
@@ -91,6 +91,56 @@ test('preparation edits item titles and adds a linked resource without overwriti
   assert.deepEqual(prepared.unitDraft.tasks[1].resourceRefs, ['w']);
   active.draft.tasks[0].resourceRefs = ['p', 'w'];
   assert.throws(() => preparePreparationSave({ document, sha: 'v1' }, target, values, active), /dos cambios distintos/);
+});
+
+test('marking one official task ready recalculates the unit while preserving pending tracking and notes', () => {
+  const document = fixture();
+  document.schemaVersion = 3;
+  document.unit.resourcePreparation.tasks = 'Sin mirar';
+  document.unit.resourcePreparation.exam = 'En proceso';
+  document.unit.preparation = 'draft';
+  const [task, exam] = document.tasks;
+  task.preparation = 'draft';
+  const draft = structuredClone(document);
+  draft.sessions[0].activities[0].observations = 'Nota pendiente de Unidad';
+  draft.tasks[0].task.dueOn = '2099-01-08';
+  draft.unit.resourcePreparation.web = 'En proceso';
+  const target = entry(document);
+  const active = { path: target.path, sha: 'v1', savedDocument: document, draft };
+  const prepared = prepareTaskReadinessSave({ document, sha: 'v1' }, target, task.id, active);
+  assert.deepEqual(prepared.document.tasks[0], { ...task, preparation: 'ready' });
+  assert.deepEqual(prepared.document.tasks[1], exam);
+  assert.deepEqual(prepared.document.sessions, document.sessions);
+  assert.equal(prepared.document.unit.resourcePreparation.exam, 'En proceso');
+  assert.equal(prepared.document.unit.resourcePreparation.tasks, 'Listo');
+  assert.equal(prepared.document.unit.preparation, 'ready');
+  assert.equal(prepared.unitDraft.unit.preparation, 'draft');
+  assert.equal(prepared.unitDraft.unit.resourcePreparation.web, 'En proceso');
+  assert.equal(prepared.unitDraft.tasks[0].task.dueOn, '2099-01-08');
+  assert.equal(prepared.unitDraft.sessions[0].activities[0].observations, 'Nota pendiente de Unidad');
+  assert.equal(document.tasks[0].preparation, 'draft');
+  assert.equal(draft.tasks[0].preparation, 'draft');
+  assert.equal(prepareTaskReadinessSave({ document, sha: 'v1' }, target, task.id, null).unitDraft, null);
+});
+
+test('quick preparation preserves implicit approval in older units and rejects stale or conflicting drafts', () => {
+  const document = fixture();
+  const target = entry(document);
+  const task = document.tasks[0];
+  delete task.approved;
+  delete task.preparation;
+  document.unit.preparation = 'draft';
+  const loaded = { document, sha: 'v1' };
+  const draft = structuredClone(document);
+  const active = { path: target.path, sha: 'v1', savedDocument: document, draft };
+  const prepared = prepareTaskReadinessSave(loaded, target, task.id, active);
+  assert.equal(prepared.document.tasks[0].approved, false);
+  assert.equal(prepared.unitDraft.tasks[0].approved, false);
+  assert.equal(prepared.document.unit.preparation, 'ready');
+  draft.tasks[0].preparation = 'draft';
+  assert.throws(() => prepareTaskReadinessSave(loaded, target, task.id, active), /dos cambios distintos/);
+  assert.throws(() => prepareTaskReadinessSave(loaded, target, task.id, { ...active, sha: 'v2' }), /versiones distintas/);
+  assert.equal(prepareTaskReadinessSave(loaded, target, document.tasks[1].id, null, [], false).document.tasks[1].preparation, 'draft');
 });
 
 test('removing a shared material clears the unit references while preserving tasks, notes and other resources', () => {

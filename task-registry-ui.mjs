@@ -1,22 +1,33 @@
 import { TaskRegistryStore } from './general-notes.mjs?v=20261208-mo-progress';
 import { taskDateFields, taskDetails } from './module-views.mjs?v=20261208-mo-progress';
-import { TaskEditError, taskEditTarget, taskEditSnapshot, assertTaskRead, assertSessionTaskDraft, prepareTaskSave, saveTaskDocument } from './task-edit.mjs?v=20261208-mo-progress';
+import { TaskEditError, taskEditTarget, taskEditSnapshot, assertTaskRead, assertSessionTaskDraft, prepareTaskSave, saveTaskDocument } from './task-edit.mjs?v=20261213-unified-sheet';
 import { taskLinkLabel, taskLinkTypes, taskLinkValues } from './task-links.mjs?v=20261128-rf44';
 import { resourceTypes } from './resources.mjs?v=20261109-common-preparation';
+import { createResourceIcon, resourceGroup } from './row-resources-ui.mjs?v=20261213-unified-sheet';
 import { presentationDefaults } from './task-cycle.mjs?v=20261208-mo-progress';
 import { examSchedulingChoices, taskHeading, taskPostponementSessions } from './task-plan.mjs?v=20261208-rf42';
 import { sessionDisplayLabel } from './replanning.mjs?v=20261109-common-preparation';
+import { prepareTaskReadinessSave, PreparationError } from './preparation.mjs?v=20261213-unified-sheet';
+import { prepareActivitySheetSave } from './activity-sheet-edit.mjs?v=20261213-resource-selection';
 import { saveErrorFeedback, isValidDate } from './core.mjs?v=20261208-mo-progress';
 
 const $ = id => document.getElementById(id);
+const formatDate = date => date.split('-').reverse().join('/');
+const describeSession = (document, session, date = session.date) => `${sessionDisplayLabel(document, session)} · ${formatDate(date)}`;
 
 export function renderRegistryResources(container, resources, moduleCode, link) {
   const controls = resources.map(resource => {
     const kind = resource.type === 'moodle' ? taskLinkLabel('moodle', resource.location?.url)
       : resource.type === 'exam' && resource.examPart ? (resource.examPart === 'test' ? 'Test' : 'Práctico')
         : resourceTypes[resource.type];
-    const control = link(resource, moduleCode, `${kind} · ${resource.title}`);
-    control.classList.add('button', 'button-small');
+    const label = `${kind} · ${resource.title}`;
+    const control = link(resource, moduleCode, '');
+    const icon = resourceGroup(resource);
+    control.classList.add('resource-icon');
+    control.setAttribute('aria-label', label);
+    control.title = label;
+    control.dataset.resourceGroup = icon;
+    control.append(createResourceIcon(icon));
     return control;
   });
   container.replaceChildren(...controls);
@@ -24,12 +35,14 @@ export function renderRegistryResources(container, resources, moduleCode, link) 
 }
 
 /** One independent editor for official, legacy and historic tasks. */
-export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onStateChange, unitStore, getActive, onSaved, onBlocked, capturePosition, restorePosition, makeResourceLink, isPreparationItemOpen = () => false, makeExamAction = () => null }) {
+export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onStateChange, unitStore, getActive, onSaved, onBlocked, capturePosition, restorePosition, makeResourceLink, getPreparationRecords = () => [], itemEditor, beginRemoval, isPreparationItemOpen = () => false, makeExamAction = () => null }) {
   let token = null, current = null, loaded = null, blocked = false, sourceStore = null, position = null;
   let sessionContext = null;
   const stores = new Map(), records = new Map(); let failures = [];
   const linksSection = $('registry-links');
   const resourcesSection = $('registry-resources');
+  const markPrepared = $('registry-mark-prepared');
+  const markPreparedLabel = $('registry-mark-prepared-label');
   const linkInputs = new Map(taskLinkTypes.map(type => [type, $('registry-link-' + type)]).filter(([, input]) => input));
   const postponing = () => sessionContext?.action === 'postpone';
   const schedulingExam = () => sessionContext?.action === 'schedule-exam';
@@ -64,6 +77,7 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     return values;
   }
   const target = () => loaded && current ? taskEditTarget(loaded.document, current) : null;
+  const canMarkPrepared = () => Boolean(target() && (current.officialTaskId || current.registryTaskId));
   const session = () => loaded?.document.sessions?.find(item => item.id === sessionContext?.sessionId);
   function savedForm() {
     const details = taskDetails(target());
@@ -74,6 +88,8 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   function message(value = '', kind = '') { $('registry-message').textContent = value; $('registry-message').className = 'message ' + kind; $('registry-message').hidden = !value; }
   function availability() {
     if (isPreparationItemOpen()) return;
+    markPreparedLabel.hidden = !canMarkPrepared();
+    markPrepared.disabled = isBusy() || blocked || markPreparedLabel.hidden;
     $('registry-save').disabled = isBusy() || blocked || !loaded || !changed();
     $('registry-postpone').disabled = isBusy() || blocked;
     $('registry-return-presentation').disabled = isBusy() || blocked;
@@ -108,24 +124,16 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     taskDateFields.forEach(field => { $('registry-' + field).value = details[field]; $('registry-' + field).setCustomValidity(''); });
     $('registry-presented').checked = details.presented; $('registry-corrected').checked = details.corrected;
   }
-  function showSessionContext() {
+  function showContextSummary() {
     const document = loaded.document;
     const item = target();
-    const exam = current.type === 'exam';
-    const presented = exam ? 'Presentado' : 'Presentada';
-    const corrected = exam ? 'Corregido' : 'Corregida';
-    const saveLabel = exam ? 'Guardar examen' : 'Guardar tarea';
-    $('registry-presented-date-label').textContent = presented;
-    $('registry-presented-label').textContent = presented;
-    $('registry-corrected-label').textContent = corrected;
-    const formatDate = date => date.split('-').reverse().join('/');
-    const describe = (session, date = session.date) => `${sessionDisplayLabel(document, session)} · ${formatDate(date)}`;
+    const exam = item.type === 'exam';
+    const describe = (session, date) => describeSession(document, session, date);
     const planned = document.sessions?.find(session => session.id === item.presentation?.sessionId);
     const actual = document.sessions?.find(session => session.id === item.task?.presentedSessionId);
     const source = session();
     const summary = [];
-    if (current.officialTaskId) summary.push(item.preparation === 'ready' ? (exam ? 'Preparado' : 'Preparada') : 'Por preparar');
-    if (planned) summary.push(`${item.type === 'exam' ? 'Previsto' : 'Prevista'} en ${describe(planned)}`);
+    if (planned) summary.push(`${exam ? 'Previsto' : 'Prevista'} en ${describe(planned)}`);
     else if (current.officialTaskId || sessionContext || item.presentationHistory?.length) summary.push('Sin fecha prevista');
     if (schedulingExam() && source) summary.push(`Programar en ${describe(source)}`);
     else if (recording() && source) summary.push(`Registrar desde ${describe(source)}`);
@@ -139,11 +147,29 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     }
     $('registry-session-context').textContent = summary.join(' · ');
     $('registry-session-context').hidden = !summary.length;
+    markPrepared.checked = item.preparation === 'ready';
+    const caption = exam ? 'Preparado' : 'Preparada';
+    markPrepared.setAttribute?.('aria-label', caption);
+    if (markPreparedLabel.lastElementChild) markPreparedLabel.lastElementChild.textContent = caption;
+  }
+  function showSessionContext() {
+    const document = loaded.document;
+    const item = target();
+    const source = session();
+    const exam = current.type === 'exam';
+    const presented = exam ? 'Presentado' : 'Presentada';
+    const corrected = exam ? 'Corregido' : 'Corregida';
+    const saveLabel = exam ? 'Guardar examen' : 'Guardar tarea';
+    $('registry-presented-date-label').textContent = presented;
+    $('registry-presented-label').textContent = presented;
+    $('registry-corrected-label').textContent = corrected;
+    showContextSummary();
     $('registry-postponement-field').hidden = !postponing();
     $('registry-dates').hidden = trackingReadOnly();
     $('registry-checks').hidden = trackingReadOnly() || recording();
     $('registry-postpone').hidden = sessionContext?.action !== 'present';
     $('registry-return-presentation').hidden = !postponing();
+    $('registry-tracking-title').hidden = true;
     $('registry-save').hidden = inspecting();
     const help = schedulingExam() ? 'Confirma la sesión prevista del examen. El aviso al alumnado se registra por separado.'
       : postponing() ? '¿No se presentó en esta sesión? Elige otra fecha o déjala pendiente.'
@@ -156,7 +182,7 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
     if (postponing() && source) {
       const select = $('registry-postponement');
       const options = [['', 'Elige qué hacer'], ['undated', 'Pendiente de nueva fecha'],
-        ...taskPostponementSessions(document, source).map(session => ['session:' + session.id, describe(session)])];
+        ...taskPostponementSessions(document, source).map(session => ['session:' + session.id, describeSession(document, session)])];
       select.replaceChildren(...options.map(([value, label]) => {
         const option = globalThis.document.createElement('option'); option.value = value; option.textContent = label; return option;
       }));
@@ -242,6 +268,84 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
       if (opened && sessionContext) $(schedulingExam() || inspecting() ? 'registry-close' : postponing() ? 'registry-postponement' : recording() ? 'registry-dueOn' : 'registry-presented').focus?.();
     }
   }
+  function showSaveError(error) {
+    if (error instanceof TaskEditError || error instanceof PreparationError) {
+      message(error.message, 'warning');
+      blocked = ['TASK_UNIT_STALE', 'PREPARATION_STALE'].includes(error.code);
+    } else {
+      const feedback = saveErrorFeedback(error);
+      blocked = feedback.requiresReload || error.code === 'HTTP_422';
+      message(feedback.message + ' [' + feedback.code + ']', feedback.kind);
+    }
+    if (blocked) onBlocked(current, error);
+  }
+  markPrepared.addEventListener('change', async () => {
+    if (isPreparationItemOpen() || isBusy() || blocked || !canMarkPrepared()) return;
+    const ready = markPrepared.checked;
+    let confirmed = false;
+    setBusy(true);
+    try {
+      const read = await sourceStore.load();
+      if (read.sha !== loaded.sha) {
+        throw new PreparationError('PREPARATION_STALE', 'El documento ha cambiado desde que abriste la ficha. Revisa la versión antes de guardar la preparación.');
+      }
+      const prepared = current.registryTaskId ? { document: structuredClone(read.document), unitDraft: null }
+        : prepareTaskReadinessSave(read, current.entry, current.officialTaskId, getActive(), getPreparationRecords(), ready);
+      if (current.registryTaskId) taskEditTarget(prepared.document, current).preparation = ready ? 'ready' : 'draft';
+      const result = await saveTaskDocument(sourceStore, prepared, current, read.sha);
+      onSaved(current, result, prepared);
+      loaded = result;
+      remember(current, result);
+      showContextSummary();
+      onChange();
+      message(ready ? 'Preparación confirmada.' : 'Preparación retirada.', 'success');
+      confirmed = true;
+    } catch (error) {
+      markPrepared.checked = target().preparation === 'ready';
+      showSaveError(error);
+    }
+    finally {
+      setBusy(false); availability(); onStateChange();
+      if (confirmed) markPrepared.focus?.({ preventScroll: true });
+    }
+  });
+  async function edit(task, focusLink) {
+    if ((!task.officialTaskId && !task.registryTaskId) || !itemEditor) return open(task, undefined, undefined, false, focusLink);
+    if (isBusy() || !token || $('registry-dialog').open || !canOpen(task)) return;
+    const previousPosition = capturePosition();
+    let read, candidate;
+    setBusy(true);
+    try {
+      candidate = task.registryTaskId ? storeFor(task.entry.moduleCode) : unitStore(task.entry);
+      read = await candidate.load();
+      assertTaskRead(read, task, getActive());
+    } catch (error) {
+      read = null;
+      if (error.code === 'TASK_UNIT_STALE') onBlocked(task, error);
+      onChange(error instanceof TaskEditError ? error.message : 'No se ha podido leer la ficha.', 'error');
+    } finally { setBusy(false); }
+    if (!read) return;
+    const base = read;
+    const item = taskEditTarget(base.document, task);
+    itemEditor.open({
+      entry: task.entry, document: base.document, item, focusLink,
+      onReturn: () => restorePosition(previousPosition),
+      beginRemoval: task.officialTaskId && beginRemoval ? () => beginRemoval(task) : null,
+      apply: async input => {
+        setBusy(true);
+        try {
+          const prepared = prepareActivitySheetSave(base, task, input, getActive(), getPreparationRecords());
+          const result = await saveTaskDocument(candidate, prepared, task, base.sha);
+          remember(task, result);
+          onSaved(task, result, prepared);
+          onChange('Ficha guardada y confirmada.');
+        } catch (error) {
+          if (['TASK_UNIT_STALE', 'PREPARATION_STALE'].includes(error.code) || saveErrorFeedback(error).requiresReload) onBlocked(task, error);
+          throw error;
+        } finally { setBusy(false); }
+      },
+    });
+  }
   $('registry-form').addEventListener('submit', async event => {
     event.preventDefault(); if (isPreparationItemOpen() || !loaded || isBusy() || blocked || !changed()) return;
     for (const field of planningOnly() ? [] : taskDateFields) {
@@ -259,16 +363,8 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
         : postponing() ? 'Aplazamiento guardado y confirmado.'
           : current.type === 'exam' ? 'Examen guardado y confirmado en GitHub.' : 'Tarea guardada y confirmada en GitHub.';
       sessionContext = null; fill(); showSessionContext(); onChange(success); confirmed = true;
-    } catch (error) {
-      if (error instanceof TaskEditError) {
-        message(error.message, 'warning');
-        if (error.code === 'TASK_UNIT_STALE') { blocked = true; onBlocked(current, error); }
-      } else {
-        const feedback = saveErrorFeedback(error); blocked = feedback.requiresReload || error.code === 'HTTP_422';
-        if (blocked) onBlocked(current, error);
-        message(feedback.message + ' [' + feedback.code + ']', feedback.kind);
-      }
-    } finally { setBusy(false); availability(); onStateChange(); if (confirmed) close(); }
+    } catch (error) { showSaveError(error); }
+    finally { setBusy(false); availability(); onStateChange(); if (confirmed) close(); }
   });
   $('registry-reload').addEventListener('click', async () => {
     if (!current || isBusy() || (pending() && !window.confirm('Descarga el borrador si quieres conservarlo. ¿Descartarlo y leer la versión actual de GitHub?'))) return;
@@ -305,9 +401,9 @@ export function createTaskRegistryUI({ isBusy, setBusy, canOpen, onChange, onSta
   for (const field of [...taskDateFields.map(field => 'registry-' + field), 'registry-corrected']) $(field).addEventListener('input', () => { $(field).setCustomValidity(''); availability(); onStateChange(); });
   for (const input of linkInputs.values()) input.addEventListener('input', () => { availability(); onStateChange(); });
   return { connect(value) { token = value; }, disconnect() { clear(); token = null; stores.clear(); records.clear(); failures = []; },
-    isOpen: () => $('registry-dialog').open, hasPending: pending, open, availability,
+    isOpen: () => $('registry-dialog').open, hasPending: pending, open, edit, availability,
     openFromUnit(task, origin) { return open(task, undefined, undefined, false, undefined, origin); },
-    openLink(task, type) { if (linkInputs.has(type)) return open(task, undefined, undefined, false, type); },
+    openLink(task, type) { if (linkInputs.has(type)) return edit(task, type); },
     records: () => [...records.values()], failures: () => failures,
     acceptExternal(task, result) { remember(task, result); },
     async load(catalog) {

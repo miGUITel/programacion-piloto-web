@@ -86,5 +86,5 @@ export function mergePreparationResources(draft, before, after, values, fail) {
     } else if (saved && !isCommonTeachingResource(saved)
       && draft.unit.commonResourceRefs?.includes(id) && !before.unit.commonResourceRefs?.includes(id)) conflict();
   }
-  resourceChanges(draft, changes, removals);
+  resourceChanges(draft, changes.map(item => after.resources.find(resource => resource.id === item.id) ?? item), removals);
 }

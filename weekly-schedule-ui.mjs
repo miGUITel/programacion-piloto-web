@@ -1,4 +1,4 @@
-import { addDays, buildWeekSchedule, upcomingPreparationAlerts, weekStart } from './weekly-schedule.mjs?v=20261202-rf36';
+import { addDays, buildWeekSchedule, upcomingPreparationAlerts, weekStart } from './weekly-schedule.mjs?v=20261213-unified-sheet';
 
 const dayLetters = ['', 'L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const dayNames = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
