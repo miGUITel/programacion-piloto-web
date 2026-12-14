@@ -33,6 +33,8 @@ import { createStudentFollowupUI } from './student-followup-ui.mjs?v=20261113-ra
 import { createPreparationUI } from './preparation-ui.mjs?v=20261213-exam-moodle';
 import { createPreparationItemUI } from './preparation-item-ui.mjs?v=20261213-quick-note';
 import { createSessionEditorUI, bindSessionEditRow } from './session-editor-ui.mjs?v=20261208-mo-progress';
+import { unitSessionSummaries } from './session-summary.mjs?v=20261214-rf45';
+import { summaryHeader, renderSummaryRow } from './session-summary-ui.mjs?v=20261214-rf45';
 
 const $ = (id) => document.getElementById(id);
 const fields = ['observations', 'improvements', 'realized', 'pending'];
@@ -63,6 +65,13 @@ let editorTarget = null;
 let lastConfirmedAt = null;
 let currentView = 'unit';
 const sessionHistoryKey = 'cuaderno.show-session-history';
+const sessionViewOptions = $('session-view-options');
+const sessionViewKey = 'cuaderno.session-view';
+let summaryView = sessionViewOptions.dataset.default === 'summary';
+try {
+  const preference = localStorage.getItem(sessionViewKey);
+  if (preference) summaryView = preference === 'summary';
+} catch { /* The switch also works without browser storage. */ }
 const sessionHistoryControls = [$('unit-show-session-history'), $('module-show-session-history')];
 let showSessionHistory = false;
 try { showSessionHistory = localStorage.getItem(sessionHistoryKey) === 'true'; } catch { /* The preference still works for this page. */ }
@@ -607,19 +616,19 @@ function makeStateSelect(session, index) {
   return section;
 }
 
-function openSessionText(sessionIndex, activityIndex) {
+function openSessionText(sessionIndex, activityIndex, focusId = `session-text-open-${sessionIndex}-${activityIndex}`) {
   if (busy || !draft) return;
   const session = draft.sessions[sessionIndex];
-  sessionEditorUI.open(activeEntry, session.id, session.activities[activityIndex].id, `session-text-open-${sessionIndex}-${activityIndex}`);
+  sessionEditorUI.open(activeEntry, session.id, session.activities[activityIndex].id, focusId);
 }
 
-function sessionTextButton(sessionIndex, activityIndex, title) {
+function sessionTextButton(sessionIndex, activityIndex, title, summary = false) {
   const button = node('button', 'session-text-open', title); button.type = 'button';
-  button.id = `session-text-open-${sessionIndex}-${activityIndex}`;
+  button.id = summary ? `summary-title-${sessionIndex}` : `session-text-open-${sessionIndex}-${activityIndex}`;
   button.title = 'Editar títulos y descripciones de la sesión';
   button.setAttribute('aria-label', `Editar sesión ${sessionDisplayLabel(draft, draft.sessions[sessionIndex], moduleRecords())}, actividad ${activityIndex + 1}: ${title}`);
   button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-controls', 'session-editor-dialog');
-  button.addEventListener('click', () => openSessionText(sessionIndex, activityIndex)); return button;
+  button.addEventListener('click', () => openSessionText(sessionIndex, activityIndex, button.id)); return button;
 }
 
 function markTemporalRow(row, label, sessionIndex, activityIndex) {
@@ -690,6 +699,24 @@ function makeRowResources(session, activity) {
   const linked = sessionRowResources(draft, session, activity, libraryRecords(), resourcesUI.moduleResources(draft.module.code));
   rowResourcesUI.render(cell, linked.resources, draft.module.code, linked.unresolved);
   return cell;
+}
+
+function summaryResources(session) {
+  const materials = resourcesUI.moduleResources(draft.module.code), records = libraryRecords();
+  const topics = new Set(), work = new Set(), unresolved = new Set();
+  for (const activity of session.activities) {
+    const linked = sessionRowResources(draft, session, activity, records, materials);
+    for (const resource of linked.resources) {
+      (['presentation', 'notes', 'web'].includes(resource.type) ? topics : work).add(resource);
+    }
+    for (const ref of linked.unresolved) unresolved.add(ref);
+  }
+  function icons(group, missing = []) {
+    const cell = node('div', 'row-resources');
+    rowResourcesUI.render(cell, [...group], draft.module.code, missing);
+    return cell;
+  }
+  return { topic: icons(topics), work: icons(work, [...unresolved]) };
 }
 
 function makeTaskNotesActions(task, open = mode => taskNotesUI.open(task, mode)) {
@@ -845,6 +872,7 @@ function makeSessionExamCode(task, session, sessionIndex, entry = activeEntry) {
     return exam;
   }
   exam.type = 'button'; exam.disabled = busy;
+  exam.dataset.summaryTask = task.id;
   exam.id = `session-exam-${encodeURIComponent(task.id)}-${sessionIndex}`;
   exam.setAttribute('aria-haspopup', 'dialog');
   if (checkPreparation && task.preparation !== 'ready') markSessionItemPending(exam);
@@ -857,10 +885,11 @@ function makeSessionTaskCode({ task, status }, session, sessionIndex, canPresent
   const unlinked = status === 'planned' && task.taskPresented === true && !task.task?.presentedSessionId;
   const presented = status === 'presented' || unlinked;
   const postponed = status === 'postponed';
-  const label = task.code ? `Ta${task.code}` : 'Tarea sin código';
+  const label = task.code ? (summaryView && /^ta/i.test(task.code) ? task.code : 'Ta' + task.code) : 'Tarea sin código';
   const button = node('button', `session-task-code is-task is-${status}`, label + (presented ? ' ✓' : postponed ? ' · Aplazada' : ''));
   button.type = 'button'; button.disabled = busy;
   button.id = `session-task-${encodeURIComponent(task.id)}-${sessionIndex}`;
+  button.dataset.summaryTask = task.id;
   button.setAttribute('aria-haspopup', 'dialog');
   const presentedElsewhere = status === 'planned' && !unlinked && task.taskPresented === true;
   const state = presented ? (unlinked ? ' · Presentada, sesión real sin vincular' : ' · Presentada')
@@ -982,7 +1011,7 @@ async function markExamReminder(exam) {
   message('workspace-message', 'Aviso marcado en el borrador del examen. Pulsa Guardar cambios para conservarlo.');
 }
 
-function makeSession(session, sessionIndex, heading) {
+function makeSession(session, sessionIndex, heading, summary) {
   const displayLabel = sessionDisplayLabel(draft, session, moduleRecords());
   const first = session.activities[0];
   const isOpen = openSessions.has(session.id);
@@ -1013,14 +1042,16 @@ function makeSession(session, sessionIndex, heading) {
   markTemporalRow(top, dateTile, sessionIndex);
   const description = node('div', 'session-description');
   const title = node('h3', 'session-title');
-  title.append(sessionTextButton(sessionIndex, 0, first?.title || 'Sesión'));
-  bindSessionEditRow(top, () => openSessionText(sessionIndex, 0));
-  title.title = first?.title || 'Sesión';
+  const sourceIndex = summary?.explanation?.index ?? 0;
+  const caption = summary ? (summary.history ? 'Sesión ' + session.state.toLowerCase() : summary.explanation?.title || '—') : first?.title || 'Sesión';
+  const edit = sessionTextButton(sessionIndex, sourceIndex, caption, Boolean(summary));
+  title.append(edit);
+  bindSessionEditRow(top, () => openSessionText(sessionIndex, sourceIndex, edit.id));
+  title.title = caption;
   title.tabIndex = -1;
-  description.append(title);
   const controls = makeTeachingControls(session, sessionIndex, items, ownExams);
-  if (controls.childElementCount) description.append(controls);
   const notice = text(session.importantNotice).trim();
+  let noticeButton;
   if (notice) {
     const button = node('button', 'session-important-notice', `Aviso: ${notice}`);
     button.type = 'button';
@@ -1028,12 +1059,39 @@ function makeSession(session, sessionIndex, heading) {
     button.setAttribute('aria-haspopup', 'dialog');
     button.setAttribute('aria-controls', 'editor');
     button.addEventListener('click', () => openEditor(sessionIndex, 0, 'importantNotice'));
-    description.append(button);
+    noticeButton = button;
   }
-  const planSignal = replanningUI.sessionSignal(draft, session); if (planSignal) description.append(planSignal);
-  const planned = node('p', 'planned-preview', first?.planned || '');
-  planned.title = first?.planned || '';
-  top.append(toggle, dateTile, description, makeRowResources(session, first), planned, notePreviews(first || {}, 'session-notes'), makeStateSelect(session, sessionIndex), rowActions(sessionIndex, 0));
+  const planSignal = replanningUI.sessionSignal(draft, session);
+  const state = makeStateSelect(session, sessionIndex), actions = rowActions(sessionIndex, 0);
+  if (summary) {
+    renderSummaryRow(top, summary, {
+      index: sessionIndex, toggle, dateTile, title, state, actions, controls, planSignal,
+      notice: noticeButton, resources: summaryResources(session),
+      openActivity: (index, id) => openSessionText(sessionIndex, index, id),
+      openDeadline: (task, focusId) => registryUI.openFromUnit(officialTaskRow(task, activeEntry), { focusId }),
+      referenceButton: ({ task, entry }) => {
+        const exam = task.type === 'exam';
+        const label = exam ? 'Examen ' + task.code : (/^ta/i.test(task.code) ? task.code : 'Ta' + task.code);
+        const button = node('button', 'session-task-code ' + (exam ? 'is-exam' : 'is-task'), task.code ? label : task.title);
+        button.id = 'summary-task-' + encodeURIComponent(task.id) + '-' + sessionIndex;
+        button.type = 'button'; button.title = task.title + ' · Trabajo en clase';
+        button.setAttribute('aria-haspopup', 'dialog');
+        if (showSessionPreparationWarning(session) && task.preparation !== 'ready') markSessionItemPending(button);
+        button.setAttribute('aria-label', button.textContent + ' · ' + button.title);
+        // A continuation opens the existing record without registering a presentation here.
+        button.addEventListener('click', () => registryUI.openFromUnit(officialTaskRow(task, entry), { focusId: button.id }));
+        return button;
+      }
+    });
+  } else {
+    description.append(title);
+    if (controls.childElementCount) description.append(controls);
+    if (noticeButton) description.append(noticeButton);
+    if (planSignal) description.append(planSignal);
+    const planned = node('p', 'planned-preview', first?.planned || '');
+    planned.title = first?.planned || '';
+    top.append(toggle, dateTile, description, makeRowResources(session, first), planned, notePreviews(first || {}, 'session-notes'), state, actions);
+  }
   const body = node('div', 'session-body');
   body.id = `session-content-${sessionIndex}`;
   body.hidden = !isOpen;
@@ -1041,7 +1099,10 @@ function makeSession(session, sessionIndex, heading) {
   body.append(timing);
   for (const line of sessionInformationLines(session)) body.append(node('p', 'session-information', line));
   if (session.activities.length === 1) body.append(node('p', 'activities-label', 'Esta sesión tiene una única porción.'));
-  session.activities.slice(1).forEach((activity, index) => body.append(makeActivity(activity, sessionIndex, index + 1)));
+  if (summary?.history && controls.childElementCount) body.append(controls);
+  session.activities.forEach((activity, index) => {
+    if (summary || index > 0) body.append(makeActivity(activity, sessionIndex, index));
+  });
   toggle.addEventListener('click', () => {
     if (busy) return;
     if (openSessions.has(session.id)) openSessions.delete(session.id); else { openSessions.add(session.id); rememberUnit(session.id); }
@@ -1110,21 +1171,45 @@ function renderSessions() {
   }
   examReminders.filter(exam => exam.placement === 'top').forEach(exam => reminders.append(makeExamReminder(exam)));
   reminders.hidden = !reminders.childElementCount;
-  const container = $('sessions');
-  container.replaceChildren();
-  const rows = chronologicalSessionRows(draft.sessions).filter(({ session }) => sessionIsVisible(session));
-  if (!rows.length) container.append(node('p', 'empty-sessions', draft.sessions.length ? 'No hay sesiones vigentes.' : 'Este documento no contiene sesiones.'));
-  const headings = compactSessionHeaders(rows.map(row => row.session), presentationPeriods(catalog));
-  rows.forEach(({ session, index }, position) => container.append(makeSession(session, index, headings[position])));
-  $('workspace').classList.toggle('has-row-resources', Boolean(container.querySelector('.row-resources:not(.is-empty)')));
-  const resourceIcons = Math.max(1, ...[...container.querySelectorAll('.row-resources')].map(cell => cell.querySelectorAll('.resource-icon').length));
-  $('workspace').style.setProperty('--row-resource-width', `${resourceIcons * 28 + (resourceIcons - 1) * 3}px`);
-  refreshTemporalIndicators();
+  renderSessionRows();
   renderSessionBand();
   renderFollowupControls();
   moduleViews.render(); renderStats(); preparationUI.render(); resourcesUI.render();
   if (busy) $('workspace').querySelectorAll('button, input, textarea, select').forEach(element => { element.disabled = true; });
   updateSaveState();
+}
+
+function renderSessionRows() {
+  const container = $('sessions');
+  const content = document.createDocumentFragment();
+  const rows = chronologicalSessionRows(draft.sessions).filter(({ session }) => sessionIsVisible(session));
+  if (!rows.length) content.append(node('p', 'empty-sessions', draft.sessions.length ? 'No hay sesiones vigentes.' : 'Este documento no contiene sesiones.'));
+  const headings = compactSessionHeaders(rows.map(row => row.session), presentationPeriods(catalog));
+  const warning = $('session-view-message');
+  if (summaryView && rows.length) {
+    try {
+      const summaries = unitSessionSummaries(draft, moduleRecords());
+      content.append(summaryHeader());
+      rows.forEach(({ session, index }, position) => content.append(makeSession(session, index, headings[position], summaries.get(session.id))));
+      warning.hidden = true;
+    } catch {
+      // If an older document cannot be summarized, the original view remains usable.
+      content.replaceChildren();
+      summaryView = false;
+      warning.textContent = 'No se ha podido mostrar el resumen. Se conserva la vista clásica y el borrador.';
+      warning.hidden = false;
+    }
+  }
+  if (!summaryView) rows.forEach(({ session, index }, position) => content.append(makeSession(session, index, headings[position])));
+  for (const button of sessionViewOptions.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String((button.dataset.sessionView === 'summary') === summaryView));
+  }
+  container.classList.toggle('has-summary', summaryView);
+  container.replaceChildren(content);
+  $('workspace').classList.toggle('has-row-resources', Boolean(container.querySelector('.row-resources:not(.is-empty)')));
+  const resourceIcons = Math.max(1, ...[...container.querySelectorAll('.row-resources')].map(cell => cell.querySelectorAll('.resource-icon').length));
+  $('workspace').style.setProperty('--row-resource-width', `${resourceIcons * 28 + (resourceIcons - 1) * 3}px`);
+  refreshTemporalIndicators();
 }
 
 function loadFollowupProfiles() {
@@ -1979,6 +2064,15 @@ const moduleViews = createModuleViews({
   onEdit: task => registryUI.edit(task),
   onCorrected: correctTask, onPresented: presentTask, onRetry: retryExamContext,
   onPreparation: entry => preparationUI.open(entry),
+});
+
+sessionViewOptions.addEventListener('click', event => {
+  const choice = event.target.closest('button')?.dataset.sessionView;
+  if (busy || !draft || !choice || summaryView === (choice === 'summary')) return;
+  summaryView = choice === 'summary';
+  $('session-view-message').hidden = true;
+  renderSessionRows();
+  try { localStorage.setItem(sessionViewKey, summaryView ? 'summary' : 'classic'); } catch { /* In-memory only. */ }
 });
 
 for (const control of sessionHistoryControls) control.addEventListener('change', () => {
